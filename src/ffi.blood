@@ -1,0 +1,109 @@
+namespace vox.ffi
+
+/// Native C ABI bridge to TinyASR, TinyLID, TinyPar, and Windows OS audio/hotkey/paste/tray services.
+pub extern service WinBridge {
+    fn tinyasr_version() -> u32 = "wt_tinyasr_version"
+    fn engine_load(
+        asr_path: std.ffi.CStr,
+        vad_path: std.ffi.CStr,
+        para_path: std.ffi.CStr,
+        threads: u32,
+        mut err_buf: [u8],
+    ) -> u64 = "wt_engine_load"
+    fn engine_free(engine: u64) = "wt_engine_free"
+    fn engine_lang_count(engine: u64) -> u32 = "wt_engine_lang_count"
+    fn engine_lang(engine: u64, idx: u32, mut out_buf: [u8]) -> i32 = "wt_engine_lang"
+
+    fn lid_load(lid_path: std.ffi.CStr, vad_path: std.ffi.CStr, threads: u32) -> u64 = "wt_lid_load"
+    fn lid_free(lid: u64) = "wt_lid_free"
+    fn lid_detect(
+        lid: u64,
+        pcm: [f32],
+        candidates: std.ffi.CStr,
+        mut lang_out: [u8],
+        mut p_out: f32,
+    ) -> i32 = "wt_lid_detect"
+
+    fn session_start(
+        engine: u64,
+        lang: std.ffi.CStr,
+        beam: u32,
+        low_cpu: i32,
+        hotwords: std.ffi.CStr,
+        mut err_buf: [u8],
+    ) -> u64 = "wt_session_start"
+    fn session_push(sess: u64, pcm: [f32], mut out_json: [u8]) -> i32 = "wt_session_push"
+    fn session_finish(sess: u64, mut out_json: [u8]) -> i32 = "wt_session_finish"
+    fn session_free(sess: u64) = "wt_session_free"
+
+    fn transcribe_file_pcm(
+        engine: u64,
+        lang: std.ffi.CStr,
+        beam: u32,
+        hotwords: std.ffi.CStr,
+        pcm: [f32],
+        mut out_json: [u8],
+        mut err_buf: [u8],
+    ) -> i32 = "wt_transcribe_file_pcm"
+
+    fn audio_input_count() -> i32 = "wt_audio_input_count"
+    fn audio_input_name(idx: i32, mut out_buf: [u8]) -> i32 = "wt_audio_input_name"
+    fn audio_output_count() -> i32 = "wt_audio_output_count"
+    fn audio_output_name(idx: i32, mut out_buf: [u8]) -> i32 = "wt_audio_output_name"
+
+    fn mic_start(device_index: i32, channel_mode: i32, always_on: i32) -> i32 = "wt_mic_start"
+    fn mic_poll(mut out_pcm: [f32], mut out_bars16: [f32]) -> i32 = "wt_mic_poll"
+    fn mic_stop(keep_open: i32) -> f32 = "wt_mic_stop"
+    fn mic_close() = "wt_mic_close"
+
+    fn play_wav(path: std.ffi.CStr, volume: f32) -> i32 = "wt_play_wav"
+    fn play_stop() = "wt_play_stop"
+
+    fn system_mute_push(enable: i32) = "wt_system_mute_push"
+    fn system_mute_pop() = "wt_system_mute_pop"
+
+    fn decode_audio_file(path: std.ffi.CStr, mut out_pcm: [f32]) -> i32 = "wt_decode_audio_file"
+
+    fn kbd_init() -> i32 = "wt_kbd_init"
+    fn kbd_set_bindings(
+        transcribe: std.ffi.CStr,
+        post_process: std.ffi.CStr,
+        cancel: std.ffi.CStr,
+        activation_mode: i32,
+        hold_threshold_ms: u32,
+        enabled: i32,
+    ) = "wt_kbd_set_bindings"
+    fn kbd_poll_action() -> i32 = "wt_kbd_poll_action"
+    fn kbd_poll_diag(mut out_buf: [u8]) -> i32 = "wt_kbd_poll_diag"
+
+    fn clipboard_get(mut out_buf: [u8]) -> i32 = "wt_clipboard_get"
+    fn clipboard_set(text: std.ffi.CStr) -> i32 = "wt_clipboard_set"
+    fn paste_text(
+        text: std.ffi.CStr,
+        method: i32,
+        keep_clipboard: i32,
+        delay_before_ms: u32,
+        delay_after_ms: u32,
+        reliable_paste: i32,
+        auto_submit: i32,
+        submit_key: i32,
+    ) -> i32 = "wt_paste_text"
+
+    fn tray_init(visible: i32) -> i32 = "wt_tray_init"
+    fn tray_set_state(state: i32, visible: i32) = "wt_tray_set_state"
+    fn tray_poll_event() -> i32 = "wt_tray_poll_event"
+    fn tray_shutdown() = "wt_tray_shutdown"
+
+    fn set_autostart(enable: i32, exe_path: std.ffi.CStr) -> i32 = "wt_set_autostart"
+    fn app_data_dir(mut out_buf: [u8]) -> i32 = "wt_app_data_dir"
+    fn open_folder(path: std.ffi.CStr) -> i32 = "wt_open_folder"
+    fn run_shell_cmd(script_path: std.ffi.CStr, stdin_text: std.ffi.CStr) -> i32 = "wt_run_shell_cmd"
+    fn pick_file(title: std.ffi.CStr, filter_pattern: std.ffi.CStr, mut out_buf: [u8]) -> i32 = "wt_pick_file"
+}
+
+pub fn buf_to_str(buf: [u8], len: i32) -> str {
+    if len <= 0 { return "" }
+    let n = len.to_u64()
+    let clamped = if n > buf.len() { buf.len() } else { n }
+    std.text.from_utf8_slice(buf[0..clamped]) ?? ""
+}

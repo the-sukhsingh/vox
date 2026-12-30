@@ -1,0 +1,127 @@
+namespace vox.catalog
+
+
+pub const HF_MODELS_BASE: str = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models"
+
+pub fn shared_assets() -> Vec<vox.types.SharedAsset> {
+    [
+        vox.types.SharedAsset {
+            id: "silero_vad",
+            name: "Silero VAD (v5/v6)",
+            description: "Required voice activity detector used by TinyASR for silence filtering and end-of-turn pauses.",
+            filename: "silero_vad.onnx",
+            url: "$HF_MODELS_BASE/silero_vad.onnx.gz",
+            size_mb: "1.9 MiB",
+            required: true,
+        },
+        vox.types.SharedAsset {
+            id: "tinylid",
+            name: "TinyLID Language Detector (78 languages)",
+            description: "4-bit Whisper-tiny spoken language detector (~3.9 MiB) used when language is Auto.",
+            filename: "tinylid.bin",
+            url: "$HF_MODELS_BASE/tinylid.bin.gz",
+            size_mb: "3.9 MiB",
+            required: false,
+        },
+        vox.types.SharedAsset {
+            id: "tinypar",
+            name: "TinyPar Paragraph Formatter",
+            description: "Lightweight (~0.7 MiB) neural paragraph & line-break formatter for long dictations.",
+            filename: "tinypar.tpar",
+            url: "$HF_MODELS_BASE/tinypar.tpar.gz",
+            size_mb: "0.7 MiB",
+            required: false,
+        },
+    ]
+}
+
+priv fn pack(id: str, name: str, desc: str, mb: str, langs: Vec<str>, labels: Vec<str>, rec: bool) -> vox.types.ModelPack {
+    vox.types.ModelPack {
+        id: id.clone(),
+        name: name.clone(),
+        description: desc.clone(),
+        size_mb: mb.clone(),
+        languages: langs.clone(),
+        language_labels: labels.clone(),
+        recommended: rec,
+    }
+}
+
+/// All 38 quantized INT4 Zipformer packs from TelegramMessenger/TinyASR.
+pub fn all_packs() -> Vec<vox.types.ModelPack> {
+    [
+        pack("en-es-it-pt", "Romance + English", "English, Spanish, Italian, and Portuguese.", "30.7 MiB", ["en", "es", "it", "pt"], ["English", "Spanish", "Italian", "Portuguese"], true),
+        pack("en-ru-uk", "English + Russian + Ukrainian", "High-accuracy trilingual pack.", "31.9 MiB", ["en", "ru", "uk"], ["English", "Russian", "Ukrainian"], true),
+        pack("fr-de", "French + German", "Dedicated French and German pack.", "30.8 MiB", ["fr", "de"], ["French", "German"], true),
+        pack("hi-mr-ur", "Hindi + Marathi + Urdu", "Indo-Aryan pack covering Hindi, Marathi, and Urdu.", "30.4 MiB", ["hi", "mr", "ur"], ["Hindi", "Marathi", "Urdu"], true),
+        pack("zh", "Chinese (Mandarin)", "Mandarin Chinese with Simplified/Traditional support.", "35.5 MiB", ["zh"], ["Chinese"], true),
+        pack("ja", "Japanese", "Dedicated Japanese INT4 Zipformer model.", "37.0 MiB", ["ja"], ["Japanese"], true),
+        pack("ko", "Korean", "Dedicated Korean speech recognition model.", "36.0 MiB", ["ko"], ["Korean"], false),
+        pack("ar", "Arabic", "Dedicated Arabic speech recognition model.", "29.8 MiB", ["ar"], ["Arabic"], false),
+        pack("nl-sv-no-da-is-af", "Germanic (NL/SV/NO/DA/IS/AF)", "Dutch, Swedish, Norwegian, Danish, Icelandic, Afrikaans.", "36.5 MiB", ["nl", "sv", "no", "da", "is", "af"], ["Dutch", "Swedish", "Norwegian", "Danish", "Icelandic", "Afrikaans"], false),
+        pack("pl-cs-sk", "West Slavic (PL/CS/SK)", "Polish, Czech, and Slovak.", "30.3 MiB", ["pl", "cs", "sk"], ["Polish", "Czech", "Slovak"], false),
+        pack("bg-sr-hr-bs-sl-mk", "South Slavic", "Bulgarian, Serbian, Croatian, Bosnian, Slovenian, Macedonian.", "35.1 MiB", ["bg", "sr", "hr", "bs", "sl", "mk"], ["Bulgarian", "Serbian", "Croatian", "Bosnian", "Slovenian", "Macedonian"], false),
+        pack("tr-az", "Turkish + Azerbaijani", "Turkish and Azerbaijani.", "29.9 MiB", ["tr", "az"], ["Turkish", "Azerbaijani"], false),
+        pack("id-ms", "Indonesian + Malay", "Indonesian and Malay.", "29.9 MiB", ["id", "ms"], ["Indonesian", "Malay"], false),
+        pack("vi", "Vietnamese", "Dedicated Vietnamese model.", "35.1 MiB", ["vi"], ["Vietnamese"], false),
+        pack("hu-fi-et", "Uralic (HU/FI/ET)", "Hungarian, Finnish, and Estonian.", "36.0 MiB", ["hu", "fi", "et"], ["Hungarian", "Finnish", "Estonian"], false),
+        pack("ro-sq", "Romanian + Albanian", "Romanian and Albanian.", "35.1 MiB", ["ro", "sq"], ["Romanian", "Albanian"], false),
+        pack("el", "Greek", "Dedicated Greek model.", "34.2 MiB", ["el"], ["Greek"], false),
+        pack("he", "Hebrew", "Dedicated Hebrew model.", "36.0 MiB", ["he"], ["Hebrew"], false),
+        pack("fa", "Persian", "Dedicated Persian (Farsi) model.", "34.2 MiB", ["fa"], ["Persian"], false),
+        pack("en-fa", "English + Persian", "Bilingual English and Persian.", "28.7 MiB", ["en", "fa"], ["English", "Persian"], false),
+        pack("en-km", "English + Khmer", "Bilingual English and Khmer.", "28.7 MiB", ["en", "km"], ["English", "Khmer"], false),
+        pack("gu-bn-pa-si-or-as", "Indic East/West", "Gujarati, Bengali, Punjabi, Sinhala, Odia, Assamese.", "36.5 MiB", ["gu", "bn", "pa", "si", "or", "as"], ["Gujarati", "Bengali", "Punjabi", "Sinhala", "Odia", "Assamese"], false),
+        pack("ta-te-kn-ml", "Dravidian (TA/TE/KN/ML)", "Tamil, Telugu, Kannada, and Malayalam.", "37.0 MiB", ["ta", "te", "kn", "ml"], ["Tamil", "Telugu", "Kannada", "Malayalam"], false),
+        pack("bn", "Bengali", "Dedicated Bengali model.", "34.2 MiB", ["bn"], ["Bengali"], false),
+        pack("th-lo", "Thai + Lao", "Thai and Lao.", "35.1 MiB", ["th", "lo"], ["Thai", "Lao"], false),
+        pack("yue", "Cantonese", "Dedicated Cantonese model.", "37.9 MiB", ["yue"], ["Cantonese"], false),
+        pack("ka-hy", "Georgian + Armenian", "Georgian and Armenian.", "35.1 MiB", ["ka", "hy"], ["Georgian", "Armenian"], false),
+        pack("kk-ky", "Kazakh + Kyrgyz", "Kazakh and Kyrgyz.", "36.0 MiB", ["kk", "ky"], ["Kazakh", "Kyrgyz"], false),
+        pack("lt-lv", "Baltic (LT/LV)", "Lithuanian and Latvian.", "35.1 MiB", ["lt", "lv"], ["Lithuanian", "Latvian"], false),
+        pack("be", "Belarusian", "Dedicated Belarusian model.", "35.1 MiB", ["be"], ["Belarusian"], false),
+        pack("uz", "Uzbek", "Uzbek (Latin and Cyrillic).", "32.6 MiB", ["uz", "uz-Latn", "uz-Cyrl"], ["Uzbek"], false),
+        pack("tt-ba", "Tatar + Bashkir", "Tatar and Bashkir.", "36.0 MiB", ["tt", "ba"], ["Tatar", "Bashkir"], false),
+        pack("tg", "Tajik", "Dedicated Tajik model.", "35.0 MiB", ["tg"], ["Tajik"], false),
+        pack("tk", "Turkmen", "Dedicated Turkmen model.", "35.1 MiB", ["tk"], ["Turkmen"], false),
+        pack("am", "Amharic", "Dedicated Amharic model.", "35.0 MiB", ["am"], ["Amharic"], false),
+        pack("ku", "Kurdish", "Dedicated Kurdish model.", "35.1 MiB", ["ku"], ["Kurdish"], false),
+        pack("mn", "Mongolian", "Dedicated Mongolian model.", "35.0 MiB", ["mn"], ["Mongolian"], false),
+        pack("my", "Burmese", "Dedicated Burmese model.", "34.2 MiB", ["my"], ["Burmese"], false),
+    ]
+}
+
+pub fn find_pack(id: str) -> Option<vox.types.ModelPack> {
+    for p in all_packs() {
+        if p.id == id { return .Some(p.clone()) }
+    }
+    .None
+}
+
+pub fn pack_download_url(id: str) -> str {
+    "$HF_MODELS_BASE/$id.tzf.gz"
+}
+
+pub fn recommend_for_languages(langs: [str]) -> str {
+    let packs = all_packs()
+    let best_id = "en-es-it-pt"
+    let best_hits: u64 = 0
+    for p in packs {
+        let hits: u64 = 0
+        for l in langs {
+            if p.languages.contains(l) { hits += 1 }
+        }
+        if hits > best_hits {
+            best_hits = hits
+            best_id = p.id.clone()
+        }
+    }
+    best_id
+}
+
+test "catalog has all 38 packs and 3 shared assets" {
+    assert all_packs().len() == 38
+    assert shared_assets().len() == 3
+    assert recommend_for_languages(["fr", "de"]) == "fr-de"
+    assert recommend_for_languages(["hi"]) == "hi-mr-ur"
+}

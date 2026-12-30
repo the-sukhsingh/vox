@@ -1,0 +1,264 @@
+namespace vox.types
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum ActivationMode {
+    Toggle
+    PushToTalk
+    HoldOrToggle
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum PasteMethod {
+    CtrlV
+    Direct
+    None
+    ShiftInsert
+    CtrlShiftV
+    ExternalScript
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum OverlayStyle {
+    Hidden
+    Compact
+    LiveCaption
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum OverlayPos {
+    Top
+    Bottom
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum RetentionPeriod {
+    Never
+    PreserveLimit
+    Days3
+    Weeks2
+    Months3
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum UnloadTimeout {
+    Never
+    Immediately
+    Min2
+    Min5
+    Min10
+    Min15
+    Hour1
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum SoundTheme {
+    Marimba
+    Pop
+    Custom
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum ChineseScript {
+    AsTranscribed
+    Simplified
+    TraditionalTw
+    TraditionalHk
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum AutoSubmitKey {
+    Enter
+    CtrlEnter
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum UiTheme {
+    Dark
+    Light
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum StudioTab {
+    Studio
+    Transcripts
+    ModelsAi
+    System
+}
+
+@derive(std.Json, Eq, Show)
+pub struct LlmProvider {
+    pub id: str
+    pub label: str
+    pub base_url: str
+    pub api_format: str
+    pub allow_url_edit: bool
+}
+
+@derive(std.Json, Eq, Show)
+pub struct LlmPrompt {
+    pub id: str
+    pub name: str
+    pub body: str
+}
+
+@derive(std.Json)
+pub struct AppSettings {
+    pub shortcut_transcribe: str = "Ctrl+Space"
+    pub shortcut_post_process: str = "Ctrl+Shift+Space"
+    pub shortcut_cancel: str = "Escape"
+    pub activation_mode: ActivationMode = .HoldOrToggle
+    pub hold_threshold_ms: u32 = 300u32
+    pub keyboard_enabled: bool = true
+
+    pub selected_model: str = "en-es-it-pt"
+    pub selected_language: str = "auto"
+    pub spoken_languages: Vec<str> = ["en"]
+    pub onboarding_done: bool = false
+
+    pub input_device_index: i32 = -1i32
+    pub fallback_device_index: i32 = -1i32
+    pub output_device_index: i32 = -1i32
+    pub channel_mode: i32 = -1i32
+    pub always_on_mic: bool = false
+    pub lazy_stream_close: bool = false
+    pub extra_buffer_ms: u32 = 200u32
+
+    pub audio_feedback: bool = true
+    pub audio_volume: f32 = 0.7
+    pub sound_theme: SoundTheme = .Marimba
+    pub mute_while_recording: bool = false
+
+    pub overlay_style: OverlayStyle = .LiveCaption
+    pub overlay_pos: OverlayPos = .Bottom
+
+    pub paste_method: PasteMethod = .CtrlV
+    pub keep_clipboard: bool = false
+    pub append_trailing_space: bool = false
+    pub auto_submit: bool = false
+    pub auto_submit_key: AutoSubmitKey = .Enter
+    pub paste_delay_ms: u32 = 40u32
+    pub paste_delay_after_ms: u32 = 140u32
+    pub reliable_paste: bool = false
+    pub external_script_path: str = ""
+
+    pub custom_words: Vec<str> = []
+    pub word_correction_threshold: f64 = 0.22
+    pub filler_removal: bool = true
+    pub custom_fillers: Vec<str> = []
+    pub chinese_script: ChineseScript = .AsTranscribed
+
+    pub vad_enabled: bool = true
+    pub long_form_chunking: bool = true
+    pub tinypar_enabled: bool = true
+    pub tinylid_window_secs: u32 = 5u32
+    pub tinyasr_threads: u32 = 4u32
+    pub tinyasr_beam: u32 = 4u32
+    pub tinyasr_low_cpu: bool = false
+    pub unload_timeout: UnloadTimeout = .Min5
+
+    pub history_limit: u64 = 50u64
+    pub retention_period: RetentionPeriod = .PreserveLimit
+
+    pub post_process_enabled: bool = false
+    pub post_process_provider_id: str = "openai"
+    pub post_process_api_keys: Map<str, str> = Map.new()
+    pub post_process_models: Map<str, str> = Map.new()
+    pub post_process_prompts: Vec<LlmPrompt> = []
+    pub post_process_prompt_id: str = "clean"
+
+    pub start_hidden: bool = false
+    pub autostart_enabled: bool = false
+    pub show_tray_icon: bool = true
+    pub ui_theme: UiTheme = .Dark
+    pub debug_mode: bool = false
+}
+
+pub fn default_providers() -> Vec<LlmProvider> {
+    [
+        LlmProvider { id: "openai", label: "OpenAI", base_url: "https://api.openai.com/v1", api_format: "openai", allow_url_edit: false },
+        LlmProvider { id: "anthropic", label: "Anthropic", base_url: "https://api.anthropic.com/v1", api_format: "anthropic", allow_url_edit: false },
+        LlmProvider { id: "openrouter", label: "OpenRouter", base_url: "https://openrouter.ai/api/v1", api_format: "openai", allow_url_edit: false },
+        LlmProvider { id: "groq", label: "Groq", base_url: "https://api.groq.com/openai/v1", api_format: "openai", allow_url_edit: false },
+        LlmProvider { id: "ollama", label: "Ollama (Local)", base_url: "http://127.0.0.1:11434/v1", api_format: "openai", allow_url_edit: true },
+        LlmProvider { id: "lmstudio", label: "LM Studio (Local)", base_url: "http://127.0.0.1:1234/v1", api_format: "openai", allow_url_edit: true },
+        LlmProvider { id: "custom", label: "Custom Endpoint", base_url: "http://127.0.0.1:8080/v1", api_format: "openai", allow_url_edit: true },
+    ]
+}
+
+pub fn default_prompts() -> Vec<LlmPrompt> {
+    [
+        LlmPrompt {
+            id: "clean",
+            name: "Clean & Punctuate",
+            body: "Clean up this speech transcription. Fix grammar, punctuation, and capitalization while preserving the speaker's exact wording and meaning. Return only the cleaned text.\n\n$${output}",
+        },
+        LlmPrompt {
+            id: "email",
+            name: "Message / Email Draft",
+            body: "Rewrite this dictated speech into a clear, well-structured message with proper paragraphs. Return only the message.\n\n$${output}",
+        },
+        LlmPrompt {
+            id: "bullets",
+            name: "Bullet Summary",
+            body: "Convert this dictated speech into concise bullet points capturing all key details. Return only the bullets.\n\n$${output}",
+        },
+    ]
+}
+
+pub fn default_settings() -> AppSettings {
+    AppSettings {
+        post_process_prompts: default_prompts(),
+    }
+}
+
+@derive(Show)
+pub struct ModelPack {
+    pub id: str
+    pub name: str
+    pub description: str
+    pub size_mb: str
+    pub languages: Vec<str>
+    pub language_labels: Vec<str>
+    pub recommended: bool
+}
+
+@derive(Show)
+pub struct SharedAsset {
+    pub id: str
+    pub name: str
+    pub description: str
+    pub filename: str
+    pub url: str
+    pub size_mb: str
+    pub required: bool
+}
+
+@derive(Show)
+pub struct HistoryEntry {
+    pub id: i64
+    pub file_name: str
+    pub timestamp: i64
+    pub saved: bool
+    pub title: str
+    pub raw_text: str
+    pub cleaned_text: str
+    pub prompt_name: str
+    pub language: str
+    pub model_id: str
+    pub duration_secs: f64
+}
+
+@derive(Show)
+pub struct NoticeItem {
+    pub id: str
+    pub code: str
+    pub title: str
+    pub detail: str
+}
+
+@derive(Show)
+pub struct LogLine {
+    pub ts: str
+    pub level: str
+    pub msg: str
+}
