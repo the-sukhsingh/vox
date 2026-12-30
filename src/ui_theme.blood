@@ -39,17 +39,17 @@ pub fn palette(theme: ui.tokens.Theme) -> VoxPal {
     if theme is .Dark {
         VoxPal {
             is_dark: true,
-            canvas: ui.Color.srgb(11u8, 13u8, 18u8, 1.0),
-            rail: ui.Color.srgb(15u8, 18u8, 24u8, 1.0),
-            surface: ui.Color.srgb(20u8, 24u8, 33u8, 1.0),
-            surface_hi: ui.Color.srgb(27u8, 33u8, 45u8, 1.0),
-            surface_press: ui.Color.srgb(35u8, 42u8, 57u8, 1.0),
-            well: ui.Color.srgb(13u8, 16u8, 22u8, 1.0),
-            line: ui.Color.srgb(255u8, 255u8, 255u8, 0.075),
-            line_strong: ui.Color.srgb(255u8, 255u8, 255u8, 0.145),
-            ink: ui.Color.srgb(248u8, 250u8, 252u8, 1.0),
-            ink_sec: ui.Color.srgb(203u8, 213u8, 225u8, 1.0),
-            ink_muted: ui.Color.srgb(126u8, 139u8, 163u8, 1.0),
+            canvas: ui.Color.srgb(15u8, 17u8, 23u8, 1.0),
+            rail: ui.Color.srgb(10u8, 12u8, 17u8, 1.0),
+            surface: ui.Color.srgb(23u8, 27u8, 37u8, 1.0),
+            surface_hi: ui.Color.srgb(31u8, 37u8, 50u8, 1.0),
+            surface_press: ui.Color.srgb(39u8, 46u8, 62u8, 1.0),
+            well: ui.Color.srgb(12u8, 14u8, 20u8, 1.0),
+            line: ui.Color.srgb(148u8, 163u8, 200u8, 0.085),
+            line_strong: ui.Color.srgb(148u8, 163u8, 200u8, 0.15),
+            ink: ui.Color.srgb(238u8, 242u8, 248u8, 1.0),
+            ink_sec: ui.Color.srgb(176u8, 187u8, 206u8, 1.0),
+            ink_muted: ui.Color.srgb(120u8, 133u8, 158u8, 1.0),
             on_solid: ui.Color.srgb(255u8, 255u8, 255u8, 1.0),
 
             signal: ui.Color.srgb(244u8, 63u8, 94u8, 1.0),
@@ -65,10 +65,10 @@ pub fn palette(theme: ui.tokens.Theme) -> VoxPal {
             amber_soft: ui.Color.srgb(245u8, 158u8, 11u8, 0.14),
             amber_line: ui.Color.srgb(245u8, 158u8, 11u8, 0.38),
 
-            cobalt: ui.Color.srgb(59u8, 130u8, 246u8, 1.0),
-            cobalt_hi: ui.Color.srgb(82u8, 148u8, 252u8, 1.0),
-            cobalt_soft: ui.Color.srgb(59u8, 130u8, 246u8, 0.15),
-            cobalt_line: ui.Color.srgb(59u8, 130u8, 246u8, 0.40),
+            cobalt: ui.Color.srgb(92u8, 150u8, 255u8, 1.0),
+            cobalt_hi: ui.Color.srgb(118u8, 168u8, 255u8, 1.0),
+            cobalt_soft: ui.Color.srgb(92u8, 150u8, 255u8, 0.16),
+            cobalt_line: ui.Color.srgb(92u8, 150u8, 255u8, 0.42),
         }
     } else {
         VoxPal {
@@ -162,10 +162,10 @@ priv fn tone_colors(pal: VoxPal, tone: BtnTone) -> (ui.Color, ui.Color, ui.Color
         .Primary => {
             if pal.is_dark {
                 (
-                    ui.Color.srgb(241u8, 245u8, 249u8, 1.0),
-                    ui.Color.srgb(255u8, 255u8, 255u8, 1.0),
-                    ui.Color.srgb(226u8, 232u8, 240u8, 1.0),
-                    ui.Color.srgb(11u8, 13u8, 18u8, 1.0),
+                    ui.Color.srgb(226u8, 233u8, 245u8, 1.0),
+                    ui.Color.srgb(240u8, 245u8, 252u8, 1.0),
+                    ui.Color.srgb(204u8, 213u8, 230u8, 1.0),
+                    ui.Color.srgb(12u8, 15u8, 22u8, 1.0),
                     ui.Color.clear(),
                     0.0,
                 )
@@ -310,11 +310,11 @@ pub fn nav_item<Msg>(
     active: bool,
     move msg: Msg,
 ) {
-    let bg = if active { pal.surface } else { ui.Color.clear() }
-    let hover_bg = if active { pal.surface } else { pal.ink.with_alpha(0.045) }
+    let bg = if active { if pal.is_dark { pal.cobalt_soft } else { pal.surface } } else { ui.Color.clear() }
+    let hover_bg = if active { if pal.is_dark { pal.cobalt.with_alpha(0.20) } else { pal.surface } } else { pal.ink.with_alpha(0.05) }
     let pressed_bg = pal.surface_press
-    let border = if active { pal.line_strong } else { ui.Color.clear() }
-    let border_w: f32 = if active { 1.0 } else { 0.0 }
+    let border = if active { if pal.is_dark { ui.Color.clear() } else { pal.line_strong } } else { ui.Color.clear() }
+    let border_w: f32 = if active && !pal.is_dark { 1.0 } else { 0.0 }
     let fg = if active { pal.ink } else { pal.ink_sec }
     let ic_col = if active { pal.cobalt } else { pal.ink_muted }
 
