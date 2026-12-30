@@ -319,7 +319,7 @@ priv fn draw_console_rail(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mut
     v.col("rail", ui.Box { w: .Fixed { pt: 244.0 }, h: .Fill, gap: 16.0, style: rail_st }) { mut v =>
         // 1. Clean Brand Header
         v.row("brand", ui.Box { align: .Center, gap: 11.0, pad: ui.Insets.xy(4.0, 2.0) }) { mut v =>
-            let mark_bg = if pal.is_dark { pal.cobalt } else { ui.Color.srgb(15u8, 23u8, 42u8, 1.0) }
+            let mark_bg = if pal.is_dark { pal.cobalt_solid } else { ui.Color.srgb(15u8, 23u8, 42u8, 1.0) }
             let mark_st = v.style(ui.Style {
                 bg: .Some(mark_bg),
                 radius: 9.5,
@@ -578,15 +578,16 @@ priv fn draw_ws_studio(st: vox.engine.AppState, _theme: ui.tokens.Theme, pal: vo
         }
 
         // Live Transcript Display + Interactive Editable Field
+        // Flat by default: the panel is the container. A tinted well appears only while recording.
         let pad_well = v.style(ui.Style {
-            bg: .Some(pal.well),
-            border_w: 1.0,
-            border: .Some(if is_rec { pal.signal_line } else { pal.line }),
+            bg: .Some(if is_rec { pal.signal_soft } else { ui.Color.clear() }),
+            border_w: if is_rec { 1.0 } else { 0.0 },
+            border: .Some(if is_rec { pal.signal_line } else { ui.Color.clear() }),
             radius: 12.0,
             corners: .Squircle,
-            pad: ui.Insets.all(16.0),
+            pad: if is_rec { ui.Insets.all(16.0) } else { ui.Insets.xy(2.0, 2.0) },
         })
-        v.col("pad_well", ui.Box { w: .Fill, min_h: 112.0, justify: .SpaceBetween, gap: 10.0, style: pad_well }) { mut v =>
+        v.col("pad_well", ui.Box { w: .Fill, min_h: if is_rec { 112.0 } else { 0.0 }, justify: .SpaceBetween, gap: 12.0, style: pad_well }) { mut v =>
             if is_rec {
                 let live_all = "${st.live_committed} ${st.live_open} ${st.live_tail}".trim()
                 if live_all.is_empty() {
