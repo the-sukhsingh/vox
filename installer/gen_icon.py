@@ -21,7 +21,7 @@ def gradient(size, top, bottom):
 
 
 def master():
-    base = gradient(S, (88, 156, 255), (37, 80, 226))
+    base = gradient(S, (244, 128, 112), (190, 50, 50))
     # soft top highlight
     hl = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     ImageDraw.Draw(hl).ellipse((-S * 0.3, -S * 0.75, S * 1.3, S * 0.45), fill=(255, 255, 255, 46))
@@ -39,7 +39,7 @@ def master():
         x = x0 + i * (bar_w + gap)
         d.rounded_rectangle((x, S / 2 - bh / 2, x + bar_w, S / 2 + bh / 2), radius=bar_w / 2, fill=(255, 255, 255, 255))
     shadow = glyph.filter(ImageFilter.GaussianBlur(14))
-    shadow = Image.composite(Image.new("RGBA", (S, S), (10, 25, 90, 90)), Image.new("RGBA", (S, S), (0, 0, 0, 0)), shadow.split()[3])
+    shadow = Image.composite(Image.new("RGBA", (S, S), (90, 20, 20, 90)), Image.new("RGBA", (S, S), (0, 0, 0, 0)), shadow.split()[3])
     shadow = shadow.transform((S, S), Image.AFFINE, (1, 0, 0, 0, 1, -10))
     base = Image.alpha_composite(base, shadow)
     base = Image.alpha_composite(base, glyph)
