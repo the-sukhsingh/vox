@@ -484,6 +484,9 @@ priv fn draw_tab_models_ai(st: vox.engine.AppState, theme: ui.tokens.Theme, mut 
                 if installed {
                     let ok_st = v.style(ui.Style.plain().with_color(ui.Color.srgb(61u8, 184u8, 122u8, 1.0)).with_font(ui.Font.sized(12.0, ui.FACE_SEMIBOLD)))
                     v.text("ok", "Installed", ok_st)
+                } else if st.dl_in_flight_ids.contains(asset.id) {
+                    let dl_st = v.style(ui.Style.plain().with_color(ui.Color.srgb(245u8, 166u8, 36u8, 1.0)).with_font(ui.Font.sized(12.0, ui.FACE_SEMIBOLD)))
+                    v.text("ing", "Downloading...", dl_st)
                 } else {
                     ui.kit.button(mut v, "dl", "Download", .{ kind: .Primary, size: .Sm }, theme, .DownloadAsset { id: asset.id.clone() })
                 }
@@ -527,6 +530,9 @@ priv fn draw_tab_models_ai(st: vox.engine.AppState, theme: ui.tokens.Theme, mut 
                         ui.kit.button(mut v, "use", "Use", .{ kind: .Primary, size: .Sm }, theme, .SelectModel { id: pack.id.clone() })
                     }
                     ui.kit.button(mut v, "del", "Delete", .{ kind: .Ghost, size: .Sm }, theme, .DeletePack { id: pack.id.clone() })
+                } else if st.dl_in_flight_ids.contains(pack.id) {
+                    let dl_st = v.style(ui.Style.plain().with_color(ui.Color.srgb(245u8, 166u8, 36u8, 1.0)).with_font(ui.Font.sized(12.0, ui.FACE_SEMIBOLD)))
+                    v.text("ing", "Downloading...", dl_st)
                 } else {
                     ui.kit.button(mut v, "dl", "Download", .{ kind: .Secondary, size: .Sm }, theme, .DownloadPack { id: pack.id.clone() })
                 }

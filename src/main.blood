@@ -98,15 +98,132 @@ priv fn handle_cli(args: CliArgs, paths: vox.storage.AppPaths, mut st: vox.engin
     .None
 }
 
+priv enum BgJob {
+    DownloadFile { id: str, label: str, url: str, dest: str }
+    FetchLlmModels { provider: vox.types.LlmProvider, api_key: str }
+}
+
+priv enum BgEvent {
+    DlStarted { id: str, label: str }
+    DlFinished { id: str, label: str, err: str }
+    LlmModelsReady { models: Vec<str>, err: str }
+}
+
+priv fn bg_worker(req_ch: std.sync.Channel<BgJob>, res_ch: std.sync.Channel<BgEvent>) needs { http.Client, std.sys.Fs, vox.ffi.WinBridge } {
+    loop {
+        let job = req_ch.recv() catch { std.sync.ChannelClosed {} => break }
+        match move job {
+            .DownloadFile { id, label, url, dest } => {
+                let _ = res_ch.try_send(.DlStarted { id: id.clone(), label: label.clone() })
+                let err = vox.storage.download_and_gunzip(url, dest)
+                let _ = res_ch.try_send(.DlFinished { id, label, err })
+            }
+            .FetchLlmModels { provider, api_key } => {
+                let ms = try {
+                    vox.llm.fetch_models(provider, api_key)?
+                } catch {
+                    _ => {
+                        let _ = res_ch.try_send(.LlmModelsReady { models: [], err: "Fetch LLM models failed" })
+                        continue
+                    }
+                }
+                let _ = res_ch.try_send(.LlmModelsReady { models: ms, err: "" })
+            }
+        }
+    }
+}
+
+priv fn enqueue_download_job(mut st: vox.engine.AppState, req_ch: std.sync.Channel<BgJob>, id: str, label: str, url: str, dest: str) {
+    if st.dl_in_flight_ids.contains(id) { return }
+    st.dl_in_flight_ids.push(id.clone())
+    st.pending_downloads += 1u64
+    let _ = req_ch.try_send(.DownloadFile { id: id.clone(), label: label.clone(), url: url.clone(), dest: dest.clone() })
+    st.status_msg = "Queued $label..."
+}
+
 priv fn persist(st: vox.engine.AppState) needs { std.sys.Fs } {
     let _ = vox.storage.save_settings(st.paths, st.settings) catch { _ => () }
 }
 
-priv fn handle_msg(mut st: vox.engine.AppState, move msg: vox.ui_views.Msg, mut cmds: ui.Cmds<vox.ui_views.Msg>) needs { http.Client, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Random, vox.ffi.WinBridge } {
+priv fn handle_msg(
+    mut st: vox.engine.AppState,
+    move msg: vox.ui_views.Msg,
+    mut cmds: ui.Cmds<vox.ui_views.Msg>,
+    req_ch: std.sync.Channel<BgJob>,
+    res_ch: std.sync.Channel<BgEvent>,
+) needs { http.Client, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Random, vox.ffi.WinBridge } {
     match move msg {
         .None => {}
         .PollHw => {
             vox.engine.poll_recording_tick(mut st)
+
+            // Drain completed background download / LLM fetch events
+            while res_ch.try_recv() is .Ok(ev) {
+                match move ev {
+                    .DlStarted { id: _, label } => {
+                        st.active_dl_label = label.clone()
+                        st.dl_bytes_done = 0u64
+                        st.dl_bytes_total = 0u64
+                        st.status_msg = "Downloading $label..."
+                    }
+                    .DlFinished { id, label, err } => {
+                        if st.pending_downloads > 0 { st.pending_downloads -= 1u64 }
+                        st.dl_in_flight_ids.retain { x => x != id }
+                        vox.engine.refresh_installed(mut st)
+                        if err.is_empty() {
+                            vox.engine.clear_notice(mut st, "model_missing")
+                            vox.engine.clear_notice(mut st, "dl_fail")
+                            vox.engine.push_log(mut st, "INFO", "Installed $label")
+                            if st.pending_downloads == 0 {
+                                st.active_dl_label = ""
+                                st.dl_bytes_done = 0u64
+                                st.dl_bytes_total = 0u64
+                                st.status_msg = "Ready ($label installed)"
+                            }
+                        } else {
+                            vox.engine.push_log(mut st, "ERROR", "Download '$label' failed: $err")
+                            vox.engine.raise_notice(mut st, "dl_fail", "Download Failed", "$label: $err")
+                            if st.pending_downloads == 0 {
+                                st.active_dl_label = ""
+                                st.status_msg = "Download failed"
+                            }
+                        }
+                    }
+                    .LlmModelsReady { models, err } => {
+                        if err.is_empty() {
+                            st.llm_models = models
+                        } else {
+                            vox.engine.push_log(mut st, "WARN", err)
+                        }
+                    }
+                }
+            }
+
+            if st.pending_downloads > 0 && (st.phase is .Idle) {
+                let done: u64 = 0u64
+                let tot: u64 = 0u64
+                vox.ffi.WinBridge.dl_progress(mut done, mut tot)
+                st.dl_bytes_done = done
+                st.dl_bytes_total = tot
+                if !st.active_dl_label.is_empty() {
+                    if tot > 0 {
+                        let done_tenths = (done * 10u64) / (1024u64 * 1024u64)
+                        let tot_tenths = (tot * 10u64) / (1024u64 * 1024u64)
+                        let d_whole = done_tenths / 10u64
+                        let d_frac = done_tenths % 10u64
+                        let t_whole = tot_tenths / 10u64
+                        let t_frac = tot_tenths % 10u64
+                        if done >= tot {
+                            st.status_msg = "Extracting ${st.active_dl_label}..."
+                        } else {
+                            st.status_msg = "Downloading ${st.active_dl_label} (${d_whole}.${d_frac} / ${t_whole}.${t_frac} MiB)..."
+                        }
+                    } else if done > 0 {
+                        let mb = done / (1024u64 * 1024u64)
+                        st.status_msg = "Downloading ${st.active_dl_label} ($mb MiB)..."
+                    }
+                }
+            }
 
             let kact = vox.ffi.WinBridge.kbd_poll_action()
             if kact == 1i32 { vox.engine.start_recording(mut st, false) }
@@ -221,7 +338,7 @@ priv fn handle_msg(mut st: vox.engine.AppState, move msg: vox.ui_views.Msg, mut 
             st.settings.spoken_languages = st.onboarding_langs.clone()
             st.settings.selected_model = rec.clone()
             st.settings.selected_language = if st.onboarding_langs.len() == 1 { st.onboarding_langs[0].clone() } else { "auto" }
-            download_pack_and_assets(mut st, rec)
+            download_pack_and_assets(mut st, rec, req_ch)
             st.settings.onboarding_done = true
             persist(st)
         }
@@ -295,15 +412,12 @@ priv fn handle_msg(mut st: vox.engine.AppState, move msg: vox.ui_views.Msg, mut 
 
         .UpdateModelSearch { change } => st.model_search = change.text,
         .SetModelFilter { ix } => st.model_filter = ix,
-        .DownloadPack { id } => download_pack_and_assets(mut st, id),
+        .DownloadPack { id } => download_pack_and_assets(mut st, id, req_ch),
         .DownloadAsset { id } => {
             for a in vox.catalog.shared_assets() {
                 if a.id == id {
                     let dest = vox.storage.shared_asset_path(st.paths, a)
-                    let _ = vox.storage.download_and_gunzip(a.url, dest) catch {
-                        _ => vox.engine.push_log(mut st, "ERROR", "Asset download failed")
-                    }
-                    vox.engine.refresh_installed(mut st)
+                    enqueue_download_job(mut st, req_ch, a.id.clone(), a.name.clone(), a.url.clone(), dest)
                 }
             }
         }
@@ -388,12 +502,7 @@ priv fn handle_msg(mut st: vox.engine.AppState, move msg: vox.ui_views.Msg, mut 
             let prov = provs[0].clone()
             for p in provs { if p.id == st.settings.post_process_provider_id { prov = p.clone() } }
             let key = st.settings.post_process_api_keys.lookup(prov.id) ?? ""
-            st.llm_models = vox.llm.fetch_models(prov, key) catch {
-                _ => {
-                    vox.engine.push_log(mut st, "WARN", "Fetch LLM models failed")
-                    []
-                }
-            }
+            let _ = req_ch.try_send(.FetchLlmModels { provider: prov, api_key: key })
         }
         .SelectPrompt { id } => { st.settings.post_process_prompt_id = id; persist(st) },
         .UpdatePromptBody { change } => {
@@ -527,34 +636,19 @@ priv fn handle_msg(mut st: vox.engine.AppState, move msg: vox.ui_views.Msg, mut 
     }
 }
 
-priv fn download_pack_and_assets(mut st: vox.engine.AppState, pack_id: str) needs { http.Client, std.sys.Fs, vox.ffi.WinBridge } {
+priv fn download_pack_and_assets(mut st: vox.engine.AppState, pack_id: str, req_ch: std.sync.Channel<BgJob>) needs { std.sys.Fs, vox.ffi.WinBridge } {
     for asset in vox.catalog.shared_assets() {
         if !vox.storage.is_shared_asset_installed(st.paths, asset) {
             let dest = vox.storage.shared_asset_path(st.paths, asset)
-            let _ = vox.storage.download_and_gunzip(asset.url, dest) catch {
-                _ => vox.engine.push_log(mut st, "WARN", "Asset ${asset.id} download error")
-            }
+            enqueue_download_job(mut st, req_ch, asset.id.clone(), asset.name.clone(), asset.url.clone(), dest)
         }
     }
-    let url = vox.catalog.pack_download_url(pack_id)
-    let dest = vox.storage.model_file_path(st.paths, pack_id)
-    st.status_msg = "Downloading $pack_id..."
-    let ok = try {
-        vox.storage.download_and_gunzip(url, dest)?
-        true
-    } catch {
-        _ => {
-            vox.engine.push_log(mut st, "ERROR", "Pack download failed")
-            vox.engine.raise_notice(mut st, "dl_fail", "Download Failed", "Could not download $pack_id.")
-            false
-        }
-    }
-    vox.engine.refresh_installed(mut st)
-    if ok {
-        vox.engine.clear_notice(mut st, "model_missing")
-        vox.engine.clear_notice(mut st, "dl_fail")
-        st.status_msg = "Ready ($pack_id installed)"
-        vox.engine.push_log(mut st, "INFO", "Installed TinyASR pack '$pack_id'")
+    if !vox.storage.is_model_installed(st.paths, pack_id) {
+        let url = vox.catalog.pack_download_url(pack_id)
+        let dest = vox.storage.model_file_path(st.paths, pack_id)
+        enqueue_download_job(mut st, req_ch, pack_id.clone(), pack_id.clone(), url, dest)
+    } else {
+        vox.engine.refresh_installed(mut st)
     }
 }
 
@@ -599,37 +693,48 @@ pub fn main() -> u8 {
             vox.ffi.WinBridge.tray_shutdown()
         }
 
-        while runner.next(
-            mut st,
-            { s, mut sh =>
-                let theme = vox.ui_views.app_theme(s)
-                sh.window_with(.Main, "Vox — TinyASR Studio", ui.app.WindowSpec {
-                    kind: .Standard {
-                        initial_size: ui.Size.new(980.0, 680.0),
-                        min: .Some(ui.Size.new(740.0, 520.0)),
-                        close: if s.settings.show_tray_icon { .Hide } else { .Close },
-                        visible: s.show_window,
-                    },
-                    theme,
-                })
-                let show_hud = !(s.settings.overlay_style is .Hidden) && !(s.phase is .Idle)
-                let hud_h: f32 = if s.settings.overlay_style is .LiveCaption && s.phase is .Recording { 92.0 } else { 44.0 }
-                sh.window_with(.Overlay, "Vox HUD", ui.app.WindowSpec {
-                    kind: .OverlayHud {
-                        size: ui.Size.new(380.0, hud_h),
-                        ignores_mouse: true,
-                        visible: show_hud,
-                    },
-                    theme: .Dark,
-                })
-                sh.every("poll_hw", std.time.millis(32), .PollHw)
-                sh.on_quit(.QuitApp)
-            },
-            { w, s, mut v => vox.ui_views.draw_window(w, s, mut v) },
-            { mut s, move m, mut cmds => handle_msg(mut s, move m, mut cmds) },
-        ) {
-            if st.should_quit { break }
+        let req_ch = std.sync.Channel.unbounded<BgJob>()
+        let res_ch = std.sync.Channel.unbounded<BgEvent>()
+
+        scope {
+            let bg = fork { bg_worker(req_ch, res_ch) }
+            while runner.next(
+                mut st,
+                { s, mut sh =>
+                    let theme = vox.ui_views.app_theme(s)
+                    sh.window_with(.Main, "Vox — TinyASR Studio", ui.app.WindowSpec {
+                        kind: .Standard {
+                            initial_size: ui.Size.new(980.0, 680.0),
+                            min: .Some(ui.Size.new(740.0, 520.0)),
+                            close: if s.settings.show_tray_icon { .Hide } else { .Close },
+                            visible: s.show_window,
+                        },
+                        theme,
+                    })
+                    let show_hud = !(s.settings.overlay_style is .Hidden) && !(s.phase is .Idle)
+                    let hud_h: f32 = if s.settings.overlay_style is .LiveCaption && s.phase is .Recording { 92.0 } else { 44.0 }
+                    sh.window_with(.Overlay, "Vox HUD", ui.app.WindowSpec {
+                        kind: .OverlayHud {
+                            size: ui.Size.new(380.0, hud_h),
+                            ignores_mouse: true,
+                            visible: show_hud,
+                        },
+                        theme: .Dark,
+                    })
+                    sh.every("poll_hw", std.time.millis(32), .PollHw)
+                    sh.on_quit(.QuitApp)
+                },
+                { w, s, mut v => vox.ui_views.draw_window(w, s, mut v) },
+                { mut s, move m, mut cmds => handle_msg(mut s, move m, mut cmds, req_ch, res_ch) },
+            ) {
+                if st.should_quit { break }
+            }
+            vox.ffi.WinBridge.dl_cancel_all()
+            std.sync.Channel.close(req_ch)
+            let _ = std.tasks.Task.join_ok(move bg)
         }
+        std.sync.Channel.release(move req_ch)
+        std.sync.Channel.release(move res_ch)
 
         0u8
     }

@@ -58,6 +58,11 @@ pub struct AppState {
 
     pub installed_packs: Vec<str> = []
     pub installed_assets: Vec<str> = []
+    pub dl_in_flight_ids: Vec<str> = []
+    pub active_dl_label: str = ""
+    pub pending_downloads: u64 = 0u64
+    pub dl_bytes_done: u64 = 0u64
+    pub dl_bytes_total: u64 = 0u64
     pub available_langs: Vec<str> = ["en"]
     pub show_window: bool = true
     pub onboarding_langs: Vec<str> = ["en"]
