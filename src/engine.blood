@@ -69,6 +69,11 @@ pub struct AppState {
     pub available_langs: Vec<str> = ["en"]
     pub show_window: bool = true
     pub onboarding_langs: Vec<str> = ["en"]
+    pub capturing_shortcut: u8 = 0u8
+    pub work_x: f32 = 0.0
+    pub work_y: f32 = 0.0
+    pub work_w: f32 = 1536.0
+    pub work_h: f32 = 824.0
     pub should_quit: bool = false
 }
 

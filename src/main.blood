@@ -157,6 +157,40 @@ priv fn handle_msg(
         .PollHw => {
             vox.engine.poll_recording_tick(mut st)
 
+            // Keep active monitor work-area synced so the floating Notch stays dead-center
+            let wx: f32 = st.work_x
+            let wy: f32 = st.work_y
+            let ww: f32 = st.work_w
+            let wh: f32 = st.work_h
+            vox.ffi.WinBridge.screen_work_area_pt(mut wx, mut wy, mut ww, mut wh)
+            if ww > 100.0 && wh > 100.0 {
+                st.work_x = wx
+                st.work_y = wy
+                st.work_w = ww
+                st.work_h = wh
+            }
+
+            // Poll interactive shortcut key-chord capture
+            if st.capturing_shortcut != 0u8 {
+                let cbuf: Vec<u8> = Vec.filled(128, 0u8)
+                let cn = vox.ffi.WinBridge.kbd_poll_capture(mut cbuf.slice_mut(0, cbuf.len()))
+                if cn > 0 {
+                    let chord = vox.ffi.buf_to_str(cbuf.view_of(), cn).trim()
+                    let slot = st.capturing_shortcut
+                    st.capturing_shortcut = 0u8
+                    if slot != 3u8 && (chord == "Escape" || chord == "Esc") {
+                        st.status_msg = "Shortcut capture cancelled"
+                    } else if !chord.is_empty() {
+                        if slot == 1u8 { st.settings.shortcut_transcribe = chord.clone() }
+                        else if slot == 2u8 { st.settings.shortcut_post_process = chord.clone() }
+                        else if slot == 3u8 { st.settings.shortcut_cancel = chord.clone() }
+                        vox.engine.sync_shortcuts_to_hook(st)
+                        persist(st)
+                        st.status_msg = "Shortcut set to $chord"
+                    }
+                }
+            }
+
             // Drain completed background download / LLM fetch events
             while res_ch.try_recv() is .Ok(ev) {
                 match move ev {
@@ -299,6 +333,7 @@ priv fn handle_msg(
         }
         .SaveSettings => persist(st),
 
+        .UpdateScratchpad { change } => st.scratchpad_text = change.text,
         .CopyScratchpad => {
             if !st.scratchpad_text.is_empty() {
                 provide { std.mem.Arena } {
@@ -316,6 +351,48 @@ priv fn handle_msg(
             }
         }
         .ClearScratchpad => { st.scratchpad_text = ""; st.live_committed = "" },
+        .CycleInstalledModel => {
+            if st.installed_packs.len() <= 1u64 {
+                st.active_tab = .Models
+            } else {
+                let next_ix: u64 = 0u64
+                for i in 0..st.installed_packs.len() {
+                    if st.installed_packs[i] == st.settings.selected_model {
+                        next_ix = (i + 1u64) % st.installed_packs.len()
+                        break
+                    }
+                }
+                st.settings.selected_model = st.installed_packs[next_ix].clone()
+                vox.engine.refresh_installed(mut st)
+                persist(st)
+                st.status_msg = "Switched pack to ${st.settings.selected_model}"
+            }
+        }
+        .CycleMic => {
+            let n = st.input_devices.len().to_i32()
+            if n <= 0i32 {
+                st.settings.input_device_index = -1i32
+            } else {
+                let next = st.settings.input_device_index + 1i32
+                st.settings.input_device_index = if next >= n { -1i32 } else { next }
+            }
+            persist(st)
+        }
+        .StartShortcutCapture { slot } => {
+            st.capturing_shortcut = slot
+            vox.ffi.WinBridge.kbd_start_capture()
+            st.status_msg = "Press your desired key chord..."
+        }
+        .CancelShortcutCapture => {
+            st.capturing_shortcut = 0u8
+            vox.ffi.WinBridge.kbd_cancel_capture()
+            st.status_msg = "Ready"
+        }
+        .ClearShortcut { slot } => {
+            if slot == 2u8 { st.settings.shortcut_post_process = "" }
+            vox.engine.sync_shortcuts_to_hook(st)
+            persist(st)
+        }
         .UpdateFilePath { change } => st.file_path_draft = change.text,
         .TranscribeTypedFile => {
             if !st.file_path_draft.trim().is_empty() {
@@ -709,6 +786,19 @@ pub fn main() -> u8 {
         st.history = vox.storage.list_history(st.paths) catch { _ => [] }
         vox.engine.refresh_devices(mut st)
         vox.engine.refresh_installed(mut st)
+        {
+            let wx: f32 = 0.0
+            let wy: f32 = 0.0
+            let ww: f32 = 1536.0
+            let wh: f32 = 824.0
+            vox.ffi.WinBridge.screen_work_area_pt(mut wx, mut wy, mut ww, mut wh)
+            if ww > 100.0 && wh > 100.0 {
+                st.work_x = wx
+                st.work_y = wy
+                st.work_w = ww
+                st.work_h = wh
+            }
+        }
 
         if (handle_cli(args, st.paths, mut st) catch { _ => .Some(1u8) }) is .Some(code) {
             return code
@@ -749,8 +839,9 @@ pub fn main() -> u8 {
                     let theme = vox.ui_views.app_theme(s)
                     sh.window_with(.Main, "Vox — TinyASR Studio", ui.app.WindowSpec {
                         kind: .Standard {
-                            initial_size: ui.Size.new(1120.0, 740.0),
-                            min: .Some(ui.Size.new(860.0, 580.0)),
+                            initial_size: ui.Size.new(1140.0, 760.0),
+                            min: .Some(ui.Size.new(880.0, 600.0)),
+                            toolbar: .Unified { sidebar_w: 244.0 },
                             close: if s.settings.show_tray_icon { .Hide } else { .Close },
                             visible: s.show_window,
                         },
@@ -759,10 +850,19 @@ pub fn main() -> u8 {
                     })
                     sh.on_close(if s.settings.show_tray_icon { .HideMainWindow } else { .QuitApp })
                     let show_hud = !(s.settings.overlay_style is .Hidden) && !(s.phase is .Idle)
-                    let hud_h: f32 = if s.settings.overlay_style is .LiveCaption && s.phase is .Recording { 104.0 } else { 48.0 }
+                    let is_cap_hud = (s.settings.overlay_style is .LiveCaption) && (s.phase is .Recording)
+                    let hud_w: f32 = if is_cap_hud { 404.0 } else { 248.0 }
+                    let hud_h: f32 = if is_cap_hud { 100.0 } else { 60.0 }
+                    let hud_x: f32 = s.work_x + (s.work_w - hud_w) * 0.5
+                    let hud_y: f32 = if s.settings.overlay_pos is .Top {
+                        s.work_y + 6.0
+                    } else {
+                        s.work_y + s.work_h - hud_h - 10.0
+                    }
                     sh.window_with(.Overlay, "Vox HUD", ui.app.WindowSpec {
                         kind: .OverlayHud {
-                            size: ui.Size.new(430.0, hud_h),
+                            size: ui.Size.new(hud_w, hud_h),
+                            origin: .Some(ui.app.Point.new(hud_x, hud_y)),
                             ignores_mouse: true,
                             visible: show_hud,
                         },
