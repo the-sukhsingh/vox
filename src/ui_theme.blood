@@ -29,12 +29,13 @@ pub struct VoxPal {
     pub amber_soft: ui.Color
     pub amber_line: ui.Color
 
-    pub cobalt: ui.Color
-    pub cobalt_hi: ui.Color
-    pub cobalt_soft: ui.Color
-    pub cobalt_line: ui.Color
+    pub accent: ui.Color
+    pub accent_hi: ui.Color
+    pub accent_soft: ui.Color
+    pub accent_line: ui.Color
     /// Solid accent button fill. Deeper than the text accent in dark mode so white labels pass 4.5:1.
-    pub cobalt_solid: ui.Color
+    pub accent_solid: ui.Color
+    pub accent_soft_hi: ui.Color
 }
 
 pub fn palette(theme: ui.tokens.Theme) -> VoxPal {
@@ -48,31 +49,33 @@ pub fn palette(theme: ui.tokens.Theme) -> VoxPal {
             surface_press: ui.Color.srgb(38u8, 43u8, 54u8, 1.0),
             well: ui.Color.srgb(15u8, 17u8, 22u8, 1.0),
             // Opaque on purpose: the renderer blends in linear light, so low-alpha white rims glow far brighter than their sRGB value.
+            // Every tint below is opaque: the renderer blends alpha in linear light, which makes low-alpha washes glow.
             line: ui.Color.srgb(33u8, 37u8, 46u8, 1.0),
             line_strong: ui.Color.srgb(44u8, 49u8, 60u8, 1.0),
-            ink: ui.Color.srgb(236u8, 239u8, 244u8, 1.0),
-            ink_sec: ui.Color.srgb(180u8, 188u8, 202u8, 1.0),
-            ink_muted: ui.Color.srgb(130u8, 140u8, 158u8, 1.0),
+            ink: ui.Color.srgb(228u8, 231u8, 236u8, 1.0),
+            ink_sec: ui.Color.srgb(178u8, 183u8, 191u8, 1.0),
+            ink_muted: ui.Color.srgb(136u8, 142u8, 151u8, 1.0),
             on_solid: ui.Color.srgb(255u8, 255u8, 255u8, 1.0),
 
             signal: ui.Color.srgb(244u8, 63u8, 94u8, 1.0),
             signal_hi: ui.Color.srgb(251u8, 86u8, 114u8, 1.0),
-            signal_soft: ui.Color.srgb(244u8, 63u8, 94u8, 0.14),
-            signal_line: ui.Color.srgb(244u8, 63u8, 94u8, 0.38),
+            signal_soft: ui.Color.srgb(53u8, 30u8, 41u8, 1.0),
+            signal_line: ui.Color.srgb(106u8, 39u8, 56u8, 1.0),
 
             jade: ui.Color.srgb(16u8, 185u8, 129u8, 1.0),
-            jade_soft: ui.Color.srgb(16u8, 185u8, 129u8, 0.14),
-            jade_line: ui.Color.srgb(16u8, 185u8, 129u8, 0.36),
+            jade_soft: ui.Color.srgb(21u8, 47u8, 46u8, 1.0),
+            jade_line: ui.Color.srgb(20u8, 83u8, 67u8, 1.0),
 
             amber: ui.Color.srgb(245u8, 158u8, 11u8, 1.0),
-            amber_soft: ui.Color.srgb(245u8, 158u8, 11u8, 0.14),
-            amber_line: ui.Color.srgb(245u8, 158u8, 11u8, 0.38),
+            amber_soft: ui.Color.srgb(53u8, 44u8, 29u8, 1.0),
+            amber_line: ui.Color.srgb(107u8, 76u8, 24u8, 1.0),
 
-            cobalt: ui.Color.srgb(122u8, 166u8, 255u8, 1.0),
-            cobalt_hi: ui.Color.srgb(146u8, 184u8, 255u8, 1.0),
-            cobalt_soft: ui.Color.srgb(122u8, 166u8, 255u8, 0.13),
-            cobalt_line: ui.Color.srgb(122u8, 166u8, 255u8, 0.34),
-            cobalt_solid: ui.Color.srgb(52u8, 110u8, 230u8, 1.0),
+            accent: ui.Color.srgb(232u8, 96u8, 91u8, 1.0),
+            accent_hi: ui.Color.srgb(240u8, 122u8, 116u8, 1.0),
+            accent_soft: ui.Color.srgb(51u8, 35u8, 40u8, 1.0),
+            accent_line: ui.Color.srgb(102u8, 52u8, 54u8, 1.0),
+            accent_solid: ui.Color.srgb(196u8, 58u8, 52u8, 1.0),
+            accent_soft_hi: ui.Color.srgb(68u8, 41u8, 45u8, 1.0),
         }
     } else {
         VoxPal {
@@ -103,11 +106,12 @@ pub fn palette(theme: ui.tokens.Theme) -> VoxPal {
             amber_soft: ui.Color.srgb(217u8, 119u8, 6u8, 0.10),
             amber_line: ui.Color.srgb(217u8, 119u8, 6u8, 0.30),
 
-            cobalt: ui.Color.srgb(37u8, 99u8, 235u8, 1.0),
-            cobalt_hi: ui.Color.srgb(29u8, 78u8, 216u8, 1.0),
-            cobalt_soft: ui.Color.srgb(37u8, 99u8, 235u8, 0.10),
-            cobalt_line: ui.Color.srgb(37u8, 99u8, 235u8, 0.28),
-            cobalt_solid: ui.Color.srgb(37u8, 99u8, 235u8, 1.0),
+            accent: ui.Color.srgb(197u8, 43u8, 48u8, 1.0),
+            accent_hi: ui.Color.srgb(170u8, 32u8, 38u8, 1.0),
+            accent_soft: ui.Color.srgb(197u8, 43u8, 48u8, 0.1),
+            accent_line: ui.Color.srgb(197u8, 43u8, 48u8, 0.3),
+            accent_solid: ui.Color.srgb(197u8, 43u8, 48u8, 1.0),
+            accent_soft_hi: ui.Color.srgb(197u8, 43u8, 48u8, 0.16),
         }
     }
 }
@@ -116,7 +120,7 @@ pub fn palette(theme: ui.tokens.Theme) -> VoxPal {
 pub enum BtnTone {
     Primary
     Signal
-    Cobalt
+    Accent
     Jade
     Surface
     Ghost
@@ -136,7 +140,7 @@ pub enum PillTone {
     Signal
     Jade
     Amber
-    Cobalt
+    Accent
     Mono
 }
 
@@ -167,9 +171,9 @@ priv fn tone_colors(pal: VoxPal, tone: BtnTone) -> (ui.Color, ui.Color, ui.Color
         .Primary => {
             if pal.is_dark {
                 (
-                    pal.cobalt_solid,
-                    ui.Color.mix_srgb(pal.cobalt_solid, ui.Color.srgb(255u8, 255u8, 255u8, 1.0), 0.10),
-                    ui.Color.mix_srgb(pal.cobalt_solid, ui.Color.srgb(0u8, 0u8, 0u8, 1.0), 0.16),
+                    pal.accent_solid,
+                    ui.Color.mix_srgb(pal.accent_solid, ui.Color.srgb(255u8, 255u8, 255u8, 1.0), 0.10),
+                    ui.Color.mix_srgb(pal.accent_solid, ui.Color.srgb(0u8, 0u8, 0u8, 1.0), 0.16),
                     pal.on_solid,
                     ui.Color.clear(),
                     0.0,
@@ -193,10 +197,10 @@ priv fn tone_colors(pal: VoxPal, tone: BtnTone) -> (ui.Color, ui.Color, ui.Color
             ui.Color.clear(),
             0.0,
         ),
-        .Cobalt => (
-            pal.cobalt_solid,
-            ui.Color.mix_srgb(pal.cobalt_solid, ui.Color.srgb(255u8, 255u8, 255u8, 1.0), 0.10),
-            ui.Color.mix_srgb(pal.cobalt_solid, ui.Color.srgb(0u8, 0u8, 0u8, 1.0), 0.16),
+        .Accent => (
+            pal.accent_solid,
+            ui.Color.mix_srgb(pal.accent_solid, ui.Color.srgb(255u8, 255u8, 255u8, 1.0), 0.10),
+            ui.Color.mix_srgb(pal.accent_solid, ui.Color.srgb(0u8, 0u8, 0u8, 1.0), 0.16),
             pal.on_solid,
             ui.Color.clear(),
             0.0,
@@ -314,13 +318,13 @@ pub fn nav_item<Msg>(
     active: bool,
     move msg: Msg,
 ) {
-    let bg = if active { if pal.is_dark { pal.cobalt_soft } else { pal.surface } } else { ui.Color.clear() }
-    let hover_bg = if active { if pal.is_dark { pal.cobalt.with_alpha(0.20) } else { pal.surface } } else { pal.ink.with_alpha(0.05) }
+    let bg = if active { if pal.is_dark { pal.accent_soft } else { pal.surface } } else { ui.Color.clear() }
+    let hover_bg = if active { if pal.is_dark { pal.accent_soft_hi } else { pal.surface } } else { pal.ink.with_alpha(0.05) }
     let pressed_bg = pal.surface_press
     let border = if active { if pal.is_dark { ui.Color.clear() } else { pal.line_strong } } else { ui.Color.clear() }
     let border_w: f32 = if active && !pal.is_dark { 1.0 } else { 0.0 }
     let fg = if active { pal.ink } else { pal.ink_sec }
-    let ic_col = if active { pal.cobalt } else { pal.ink_muted }
+    let ic_col = if active { pal.accent } else { pal.ink_muted }
 
     let row_st = v.style(ui.Style {
         bg: .Some(bg),
@@ -344,14 +348,14 @@ pub fn nav_item<Msg>(
         v.text("lbl", label, lbl_st)
         v.spacer("sp", .Fill, .Hug)
         if !count_txt.is_empty() {
-            let pill_bg = if active { pal.cobalt_soft } else { pal.ink.with_alpha(0.055) }
+            let pill_bg = if active { pal.accent_soft } else { pal.ink.with_alpha(0.055) }
             let pill_st = v.style(ui.Style {
                 bg: .Some(pill_bg),
                 radius: 99.0,
                 corners: .Capsule,
                 pad: ui.Insets.xy(7.0, 2.0),
             })
-            let c_st = v.style(ui.Style.plain().with_font(font_tabular(11.0, ui.FACE_SEMIBOLD)).with_color(if active { pal.cobalt } else { pal.ink_muted }))
+            let c_st = v.style(ui.Style.plain().with_font(font_tabular(11.0, ui.FACE_SEMIBOLD)).with_color(if active { pal.accent } else { pal.ink_muted }))
             v.row("cnt", ui.Box { w: .Hug, align: .Center, style: pill_st }) { mut v =>
                 v.text("t", count_txt, c_st)
             }
@@ -409,10 +413,10 @@ pub fn chip<Msg>(
     removable: bool,
     move msg: Msg,
 ) {
-    let bg = if selected { pal.cobalt_soft } else { pal.well }
-    let hover_bg = if selected { pal.cobalt.with_alpha(0.18) } else { pal.surface_hi }
-    let border = if selected { pal.cobalt_line } else if pal.is_dark { pal.line } else { pal.line_strong }
-    let fg = if selected { pal.cobalt } else { pal.ink_sec }
+    let bg = if selected { pal.accent_soft } else { pal.well }
+    let hover_bg = if selected { pal.accent_soft_hi } else { pal.surface_hi }
+    let border = if selected { pal.accent_line } else if pal.is_dark { pal.line } else { pal.line_strong }
+    let fg = if selected { pal.accent } else { pal.ink_sec }
 
     let st = v.style(ui.Style {
         bg: .Some(bg),
@@ -446,7 +450,7 @@ pub fn badge_pill<Msg>(mut v: ui.View<Msg>, pal: VoxPal, key: str, label: str, t
         .Signal => (pal.signal_soft, pal.signal_line, pal.signal, ui.FACE_SEMIBOLD),
         .Jade => (pal.jade_soft, pal.jade_line, pal.jade, ui.FACE_SEMIBOLD),
         .Amber => (pal.amber_soft, pal.amber_line, pal.amber, ui.FACE_SEMIBOLD),
-        .Cobalt => (pal.cobalt_soft, pal.cobalt_line, pal.cobalt, ui.FACE_SEMIBOLD),
+        .Accent => (pal.accent_soft, pal.accent_line, pal.accent, ui.FACE_SEMIBOLD),
         .Mono => (pal.well, pal.line, pal.ink_muted, ui.FACE_TABULAR_MONO),
     }
     let st = v.style(ui.Style {
@@ -499,7 +503,7 @@ pub fn keycaps<Msg>(mut v: ui.View<Msg>, pal: VoxPal, key: str, combo: str) {
     }
 }
 
-/// Recessed studio text field with calibrated contrast and cobalt caret.
+/// Recessed studio text field with calibrated contrast and accent caret.
 pub fn input_field<Msg>(
     mut v: ui.View<Msg>,
     pal: VoxPal,
@@ -517,10 +521,10 @@ pub fn input_field<Msg>(
         focus_for: id,
         bg: .Some(pal.well),
         color: .Some(pal.ink),
-        caret_ink: .Some(pal.cobalt),
+        caret_ink: .Some(pal.accent),
         border_w: 1.0,
         border: .Some(if pal.is_dark { pal.line } else { pal.line_strong }),
-        hover_border: .Some(pal.cobalt_line),
+        hover_border: .Some(pal.accent_line),
     })
     let tf = ui.TextField { value: value.clone() }
     v.text_field(

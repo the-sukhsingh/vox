@@ -140,7 +140,7 @@ priv fn phase_meta(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal) -> (str, u
         .Idle => ("Ready", pal.jade, .Jade),
         .Recording => ("Listening", pal.signal, .Signal),
         .Transcribing => ("Transcribing", pal.amber, .Amber),
-        .PostProcessing => ("Polishing", pal.cobalt, .Cobalt),
+        .PostProcessing => ("Polishing", pal.accent, .Accent),
     }
 }
 
@@ -319,7 +319,7 @@ priv fn draw_console_rail(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mut
     v.col("rail", ui.Box { w: .Fixed { pt: 244.0 }, h: .Fill, gap: 16.0, style: rail_st }) { mut v =>
         // 1. Clean Brand Header
         v.row("brand", ui.Box { align: .Center, gap: 11.0, pad: ui.Insets.xy(4.0, 2.0) }) { mut v =>
-            let mark_bg = if pal.is_dark { pal.cobalt_solid } else { ui.Color.srgb(15u8, 23u8, 42u8, 1.0) }
+            let mark_bg = if pal.is_dark { pal.accent_solid } else { ui.Color.srgb(15u8, 23u8, 42u8, 1.0) }
             let mark_st = v.style(ui.Style {
                 bg: .Some(mark_bg),
                 radius: 9.5,
@@ -492,21 +492,21 @@ priv fn draw_ws_studio(st: vox.engine.AppState, _theme: ui.tokens.Theme, pal: vo
                     let c = codes[i]
                     let sel = st.onboarding_langs.contains(c)
                     let card_st = v.style(ui.Style {
-                        bg: .Some(if sel { pal.cobalt_soft } else { pal.well }),
-                        hover_bg: .Some(if sel { pal.cobalt.with_alpha(0.18) } else { pal.surface_hi }),
+                        bg: .Some(if sel { pal.accent_soft } else { pal.well }),
+                        hover_bg: .Some(if sel { pal.accent_soft_hi } else { pal.surface_hi }),
                         pressed_bg: .Some(pal.surface_press),
                         border_w: 1.0,
-                        border: .Some(if sel { pal.cobalt_line } else { pal.line }),
+                        border: .Some(if sel { pal.accent_line } else { pal.line }),
                         radius: 9.0,
                         corners: .Squircle,
                         pad: ui.Insets.xy(11.0, 8.0),
                         transition: .Curve(motion.SWIFT.enter),
                     })
-                    let l_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(12.5, if sel { ui.FACE_SEMIBOLD } else { ui.FACE_MEDIUM })).with_color(if sel { pal.cobalt } else { pal.ink_sec }))
+                    let l_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(12.5, if sel { ui.FACE_SEMIBOLD } else { ui.FACE_MEDIUM })).with_color(if sel { pal.accent } else { pal.ink_sec }))
                     v.row("obl_$c", ui.Box { align: .Center, gap: 7.0, style: card_st }) { mut v =>
                         v.on_click(.ToggleOnboardingLang { code: c.clone() })
                         if sel {
-                            vox.ui_icons.draw_icon(mut v, "ck", .Check, 13.0, pal.cobalt)
+                            vox.ui_icons.draw_icon(mut v, "ck", .Check, 13.0, pal.accent)
                         }
                         v.text("t", "${names[i]} ($c)", l_st)
                     }
@@ -666,7 +666,7 @@ priv fn draw_ws_studio(st: vox.engine.AppState, _theme: ui.tokens.Theme, pal: vo
     // 4. Compact 1-Row Audio File Transcriber
     vox.ui_theme.panel(mut v, pal, "file_bar_panel", "", "") { mut v =>
         v.row("file_bar", ui.Box { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
-            vox.ui_icons.draw_icon(mut v, "fa_ic", .FileAudio, 18.0, pal.cobalt)
+            vox.ui_icons.draw_icon(mut v, "fa_ic", .FileAudio, 18.0, pal.accent)
             let fl_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(13.0, ui.FACE_SEMIBOLD)).with_color(pal.ink))
             v.text("fl", "Audio File", fl_st)
             vox.ui_theme.input_field(
@@ -679,7 +679,7 @@ priv fn draw_ws_studio(st: vox.engine.AppState, _theme: ui.tokens.Theme, pal: vo
                 { move change => .UpdateFilePath { change } },
             )
             vox.ui_theme.btn(mut v, pal, "f_browse", .Some(.Folder), "Browse", .Surface, .Md, .PickAndTranscribeFile)
-            vox.ui_theme.btn(mut v, pal, "f_run", .Some(.Play), "Transcribe", .Cobalt, .Md, .TranscribeTypedFile)
+            vox.ui_theme.btn(mut v, pal, "f_run", .Some(.Play), "Transcribe", .Accent, .Md, .TranscribeTypedFile)
         }
     }
 
@@ -741,7 +741,7 @@ priv fn draw_quick_deck(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mut v
         v.col("qd_model", ui.Box { gap: 5.0, style: c1_st }) { mut v =>
             v.on_click(.CycleInstalledModel)
             v.row("top", ui.Box { align: .Center, gap: 6.5 }) { mut v =>
-                vox.ui_icons.draw_icon(mut v, "ic", .Layers, 15.0, pal.cobalt)
+                vox.ui_icons.draw_icon(mut v, "ic", .Layers, 15.0, pal.accent)
                 let k_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(11.5, ui.FACE_MEDIUM)).with_color(pal.ink_muted))
                 v.text("k", "Model Pack", k_st)
             }
@@ -776,11 +776,11 @@ priv fn draw_quick_deck(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mut v
         // Card 3: Auto AI Polish (1-click toggle!)
         let ai_on = st.settings.post_process_enabled
         let c3_st = v.style(ui.Style {
-            bg: .Some(if ai_on { pal.cobalt_soft } else { pal.surface }),
-            hover_bg: .Some(if ai_on { pal.cobalt.with_alpha(0.18) } else { pal.surface_hi }),
+            bg: .Some(if ai_on { pal.accent_soft } else { pal.surface }),
+            hover_bg: .Some(if ai_on { pal.accent_soft_hi } else { pal.surface_hi }),
             pressed_bg: .Some(pal.surface_press),
             border_w: 1.0,
-            border: .Some(if ai_on { pal.cobalt_line } else { pal.line }),
+            border: .Some(if ai_on { pal.accent_line } else { pal.line }),
             radius: 12.0,
             corners: .Squircle,
             pad: ui.Insets.all(13.0),
@@ -789,11 +789,11 @@ priv fn draw_quick_deck(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mut v
         v.col("qd_ai", ui.Box { gap: 5.0, style: c3_st }) { mut v =>
             v.on_click(.TogglePostProcess)
             v.row("top", ui.Box { align: .Center, gap: 6.5 }) { mut v =>
-                vox.ui_icons.draw_icon(mut v, "ic", .Sparkle, 15.0, if ai_on { pal.cobalt } else { pal.ink_muted })
+                vox.ui_icons.draw_icon(mut v, "ic", .Sparkle, 15.0, if ai_on { pal.accent } else { pal.ink_muted })
                 let k_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(11.5, ui.FACE_MEDIUM)).with_color(pal.ink_muted))
                 v.text("k", "Auto AI Polish", k_st)
             }
-            let v_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(13.0, ui.FACE_SEMIBOLD)).with_color(if ai_on { pal.cobalt } else { pal.ink }))
+            let v_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(13.0, ui.FACE_SEMIBOLD)).with_color(if ai_on { pal.accent } else { pal.ink }))
             v.text("v", if ai_on { "Enabled" } else { "Off (On-Demand)" }, v_st)
         }
 
@@ -876,7 +876,7 @@ priv fn draw_ws_transcripts(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, m
         let card_st = v.style(ui.Style {
             bg: .Some(pal.surface),
             border_w: 1.0,
-            border: .Some(if entry.saved { pal.cobalt_line } else { pal.line }),
+            border: .Some(if entry.saved { pal.accent_line } else { pal.line }),
             radius: 13.0,
             corners: .Squircle,
             pad: ui.Insets.all(16.0),
@@ -909,7 +909,7 @@ priv fn draw_ws_transcripts(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, m
                 vox.ui_theme.icon_btn(mut v, pal, "cp", "Copy transcript", .Copy, .Ghost, 28.0, .CopyText { text: active_txt.clone() })
                 vox.ui_theme.icon_btn(mut v, pal, "ps", "Paste transcript", .Paste, .Ghost, 28.0, .PasteText { text: active_txt.clone() })
                 vox.ui_theme.icon_btn(mut v, pal, "ai", "Run AI polish", .Sparkle, .Ghost, 28.0, .RerunAiEntry { id: entry.id })
-                vox.ui_theme.icon_btn(mut v, pal, "pin", "Pin transcript", .Pin, if entry.saved { .Cobalt } else { .Ghost }, 28.0, .ToggleSaveEntry { id: entry.id })
+                vox.ui_theme.icon_btn(mut v, pal, "pin", "Pin transcript", .Pin, if entry.saved { .Accent } else { .Ghost }, 28.0, .ToggleSaveEntry { id: entry.id })
                 vox.ui_theme.icon_btn(mut v, pal, "del", "Delete transcript", .Trash, .Ghost, 28.0, .DeleteEntry { id: entry.id })
             }
 
@@ -1005,7 +1005,7 @@ priv fn draw_ws_models(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mut v:
                         } else if busy {
                             vox.ui_theme.badge_pill(mut v, pal, "ing", "Downloading...", .Amber)
                         } else {
-                            vox.ui_theme.btn(mut v, pal, "dl", .Some(.Download), "Install", .Cobalt, .Sm, .DownloadAsset { id: asset.id.clone() })
+                            vox.ui_theme.btn(mut v, pal, "dl", .Some(.Download), "Install", .Accent, .Sm, .DownloadAsset { id: asset.id.clone() })
                         }
                     }
                 }
@@ -1278,11 +1278,11 @@ priv fn draw_ws_ai_cleanup(st: vox.engine.AppState, theme: ui.tokens.Theme, pal:
             for p in vox.types.default_providers() {
                 let sel = st.settings.post_process_provider_id == p.id
                 let pst = v.style(ui.Style {
-                    bg: .Some(if sel { pal.cobalt_soft } else { pal.well }),
-                    hover_bg: .Some(if sel { pal.cobalt.with_alpha(0.18) } else { pal.surface_hi }),
+                    bg: .Some(if sel { pal.accent_soft } else { pal.well }),
+                    hover_bg: .Some(if sel { pal.accent_soft_hi } else { pal.surface_hi }),
                     pressed_bg: .Some(pal.surface_press),
                     border_w: 1.0,
-                    border: .Some(if sel { pal.cobalt_line } else { pal.line }),
+                    border: .Some(if sel { pal.accent_line } else { pal.line }),
                     radius: 10.0,
                     corners: .Squircle,
                     pad: ui.Insets.xy(12.0, 10.0),
@@ -1291,9 +1291,9 @@ priv fn draw_ws_ai_cleanup(st: vox.engine.AppState, theme: ui.tokens.Theme, pal:
                 v.row("pv_${p.id}", ui.Box { align: .Center, gap: 8.0, style: pst }) { mut v =>
                     v.on_click(.SelectProvider { id: p.id.clone() })
                     if sel {
-                        vox.ui_icons.draw_icon(mut v, "ck", .Check, 13.5, pal.cobalt)
+                        vox.ui_icons.draw_icon(mut v, "ck", .Check, 13.5, pal.accent)
                     }
-                    let nm = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(13.0, if sel { ui.FACE_SEMIBOLD } else { ui.FACE_MEDIUM })).with_color(if sel { pal.cobalt } else { pal.ink }))
+                    let nm = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(13.0, if sel { ui.FACE_SEMIBOLD } else { ui.FACE_MEDIUM })).with_color(if sel { pal.accent } else { pal.ink }))
                     v.text("l", p.label, nm)
                 }
             }
@@ -1417,7 +1417,7 @@ priv fn draw_ws_ai_cleanup(st: vox.engine.AppState, theme: ui.tokens.Theme, pal:
                     .Fill,
                     { move change => .UpdateTestSample { change } },
                 )
-                vox.ui_theme.btn(mut v, pal, "trun", .Some(.Sparkle), "Test AI Polish", .Cobalt, .Md, .RunTestCleanup)
+                vox.ui_theme.btn(mut v, pal, "trun", .Some(.Sparkle), "Test AI Polish", .Accent, .Md, .RunTestCleanup)
             }
 
             let out_well = v.style(ui.Style {
@@ -1579,11 +1579,11 @@ priv fn draw_sys_shortcuts(st: vox.engine.AppState, theme: ui.tokens.Theme, pal:
             for i in 0..pm_titles.len() {
                 let sel = i == pm_ix
                 let cst = v.style(ui.Style {
-                    bg: .Some(if sel { pal.cobalt_soft } else { pal.well }),
-                    hover_bg: .Some(if sel { pal.cobalt.with_alpha(0.18) } else { pal.surface_hi }),
+                    bg: .Some(if sel { pal.accent_soft } else { pal.well }),
+                    hover_bg: .Some(if sel { pal.accent_soft_hi } else { pal.surface_hi }),
                     pressed_bg: .Some(pal.surface_press),
                     border_w: 1.0,
-                    border: .Some(if sel { pal.cobalt_line } else { pal.line }),
+                    border: .Some(if sel { pal.accent_line } else { pal.line }),
                     radius: 10.0,
                     corners: .Squircle,
                     pad: ui.Insets.all(12.0),
@@ -1591,8 +1591,8 @@ priv fn draw_sys_shortcuts(st: vox.engine.AppState, theme: ui.tokens.Theme, pal:
                 })
                 v.col("pm_$i", ui.Box { gap: 3.0, style: cst }) { mut v =>
                     v.on_click(.SetPasteMethod { ix: i })
-                    let t1 = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(12.5, ui.FACE_SEMIBOLD)).with_color(if sel { pal.cobalt } else { pal.ink }))
-                    let t2 = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(11.0, ui.FACE_REGULAR)).with_color(pal.ink_muted))
+                    let t1 = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(12.5, ui.FACE_SEMIBOLD)).with_color(if sel { pal.accent } else { pal.ink }))
+                    let t2 = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(11.0, ui.FACE_REGULAR)).with_color(if sel { pal.ink_sec } else { pal.ink_muted }))
                     v.text("t", pm_titles[i], t1)
                     v.text("d", pm_descs[i], t2)
                 }
