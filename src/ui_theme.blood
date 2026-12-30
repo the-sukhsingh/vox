@@ -252,9 +252,9 @@ pub fn btn<Msg>(
 ) {
     let (bg, hover_bg, pressed_bg, fg, border, border_w) = tone_colors(pal, tone)
     let (h, px, font_pt, icon_pt, radius): (f32, f32, f32, f32, f32) = match size {
-        .Sm => (28.0, 10.5, 12.0, 14.5, 8.0),
-        .Md => (34.0, 13.5, 12.5, 15.5, 9.0),
-        .Lg => (40.0, 17.0, 13.5, 17.0, 11.0),
+        .Sm => (28.0, 10.5, 12.0, 14.5, 10.0),
+        .Md => (34.0, 13.5, 12.5, 15.5, 11.0),
+        .Lg => (40.0, 17.0, 13.5, 17.0, 13.0),
     }
     let st = v.style(ui.Style {
         bg: .Some(bg),
@@ -295,7 +295,7 @@ pub fn icon_btn<Msg>(
         pressed_bg: .Some(pressed_bg),
         border_w,
         border: .Some(border),
-        radius: 8.0,
+        radius: 10.0,
         corners: .Squircle,
         transition: .Curve(motion.SWIFT.enter),
     })
@@ -332,7 +332,7 @@ pub fn nav_item<Msg>(
         pressed_bg: .Some(pressed_bg),
         border_w,
         border: .Some(border),
-        radius: 9.5,
+        radius: 11.5,
         corners: .Squircle,
         pad: ui.Insets.xy(11.0, 0.0),
         shadow_blur: if active && !pal.is_dark { 4.0 } else { 0.0 },
@@ -376,7 +376,7 @@ pub fn pill_tabs<Msg>(
         bg: .Some(pal.well),
         border_w: 1.0,
         border: .Some(pal.line),
-        radius: 9.5,
+        radius: 11.5,
         corners: .Squircle,
         pad: ui.Insets.all(3.0),
     })
@@ -389,7 +389,7 @@ pub fn pill_tabs<Msg>(
                 pressed_bg: .Some(pal.surface_press),
                 border_w: if sel && !pal.is_dark { 1.0 } else { 0.0 },
                 border: .Some(if sel { pal.line_strong } else { ui.Color.clear() }),
-                radius: 7.0,
+                radius: 9.0,
                 corners: .Squircle,
                 pad: ui.Insets.xy(11.5, 5.0),
                 transition: .Curve(motion.SWIFT.enter),
@@ -479,7 +479,7 @@ pub fn keycaps<Msg>(mut v: ui.View<Msg>, pal: VoxPal, key: str, combo: str) {
         bg: .Some(pal.surface),
         border_w: 1.0,
         border: .Some(pal.line_strong),
-        radius: 6.0,
+        radius: 7.0,
         corners: .Rounded,
         pad: ui.Insets.xy(6.5, 2.5),
         shadow_blur: 2.0,
@@ -516,7 +516,7 @@ pub fn input_field<Msg>(
     let id = v.scope_id().child(key)
     let st = v.style(ui.Style {
         pad: ui.Insets.xy(12.0, 8.0),
-        radius: 9.0,
+        radius: 11.0,
         corners: .Squircle,
         focus_for: id,
         bg: .Some(pal.well),
@@ -564,7 +564,7 @@ pub fn panel<Msg>(
         bg: .Some(pal.surface),
         border_w: 1.0,
         border: .Some(pal.line),
-        radius: 14.0,
+        radius: 16.0,
         corners: .Squircle,
         pad: ui.Insets.all(18.0),
     })
