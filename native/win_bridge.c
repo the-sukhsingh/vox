@@ -628,6 +628,8 @@ static const char *vk_to_name(DWORD vk) {
         case VK_ESCAPE: return "Escape";
         case VK_RETURN: return "Enter";
         case VK_TAB: return "Tab";
+        case VK_CAPITAL: return "CapsLock";
+        case VK_INSERT: return "Insert";
         default: {
             static char ch[8];
             if (vk >= '0' && vk <= 'Z') { ch[0] = (char)vk; ch[1] = '\0'; return ch; }
@@ -638,6 +640,16 @@ static const char *vk_to_name(DWORD vk) {
     }
 }
 
+static int is_modifier_vk(DWORD vk) {
+    return vk == VK_LCONTROL || vk == VK_RCONTROL || vk == VK_CONTROL ||
+           vk == VK_LMENU || vk == VK_RMENU || vk == VK_MENU ||
+           vk == VK_LSHIFT || vk == VK_RSHIFT || vk == VK_SHIFT ||
+           vk == VK_LWIN || vk == VK_RWIN;
+}
+
+static int g_capture_active = 0;
+static char g_captured_chord[128] = "";
+
 static LRESULT CALLBACK low_level_kbd_proc(int nCode, WPARAM wParam, LPARAM lParam) {
     if (nCode == HC_ACTION && lParam) {
         const KBDLLHOOKSTRUCT *kb = (const KBDLLHOOKSTRUCT *)lParam;
@@ -647,6 +659,24 @@ static LRESULT CALLBACK low_level_kbd_proc(int nCode, WPARAM wParam, LPARAM lPar
 
         ensure_kbd_cs();
         EnterCriticalSection(&g_kbd_cs);
+        if (is_down && g_capture_active && !is_modifier_vk(kb->vkCode)) {
+            int ctrl_d = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0 || g_vk_down[VK_LCONTROL] || g_vk_down[VK_RCONTROL];
+            int alt_d = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0 || g_vk_down[VK_LMENU] || g_vk_down[VK_RMENU];
+            int shift_d = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0 || g_vk_down[VK_LSHIFT] || g_vk_down[VK_RSHIFT];
+            int win_d = ((GetAsyncKeyState(VK_LWIN) | GetAsyncKeyState(VK_RWIN)) & 0x8000) != 0 || g_vk_down[VK_LWIN] || g_vk_down[VK_RWIN];
+            const char *kname = vk_to_name(kb->vkCode);
+            if (strncmp(kname, "VK", 2) != 0) {
+                g_captured_chord[0] = '\0';
+                if (ctrl_d) strncat(g_captured_chord, "Ctrl+", sizeof(g_captured_chord) - strlen(g_captured_chord) - 1);
+                if (alt_d) strncat(g_captured_chord, "Alt+", sizeof(g_captured_chord) - strlen(g_captured_chord) - 1);
+                if (shift_d) strncat(g_captured_chord, "Shift+", sizeof(g_captured_chord) - strlen(g_captured_chord) - 1);
+                if (win_d) strncat(g_captured_chord, "Super+", sizeof(g_captured_chord) - strlen(g_captured_chord) - 1);
+                strncat(g_captured_chord, kname, sizeof(g_captured_chord) - strlen(g_captured_chord) - 1);
+                g_capture_active = 0;
+                LeaveCriticalSection(&g_kbd_cs);
+                return 1;
+            }
+        }
         if (is_down) {
             int fresh = !g_vk_down[vk];
             g_vk_down[vk] = 1;
@@ -739,6 +769,34 @@ int32_t wt_kbd_poll_diag(char *out_buf, size_t out_cap) {
     EnterCriticalSection(&g_kbd_cs);
     int n = copy_str(g_diag_buf, out_buf, out_cap);
     g_diag_buf[0] = '\0';
+    LeaveCriticalSection(&g_kbd_cs);
+    return n;
+}
+
+void wt_kbd_start_capture(void) {
+    ensure_kbd_cs();
+    EnterCriticalSection(&g_kbd_cs);
+    g_captured_chord[0] = '\0';
+    g_capture_active = 1;
+    LeaveCriticalSection(&g_kbd_cs);
+}
+
+void wt_kbd_cancel_capture(void) {
+    ensure_kbd_cs();
+    EnterCriticalSection(&g_kbd_cs);
+    g_capture_active = 0;
+    g_captured_chord[0] = '\0';
+    LeaveCriticalSection(&g_kbd_cs);
+}
+
+int32_t wt_kbd_poll_capture(char *out_buf, size_t out_cap) {
+    ensure_kbd_cs();
+    EnterCriticalSection(&g_kbd_cs);
+    int n = 0;
+    if (g_captured_chord[0] != '\0') {
+        n = copy_str(g_captured_chord, out_buf, out_cap);
+        g_captured_chord[0] = '\0';
+    }
     LeaveCriticalSection(&g_kbd_cs);
     return n;
 }
@@ -1039,6 +1097,56 @@ void wt_instance_release(void) {
         CloseHandle(g_instance_mutex);
         g_instance_mutex = NULL;
     }
+}
+
+typedef HRESULT(WINAPI *PFN_GetDpiForMonitor)(HMONITOR, int, UINT *, UINT *);
+
+void wt_screen_work_area_pt(float *out_x, float *out_y, float *out_w, float *out_h) {
+    if (!out_x || !out_y || !out_w || !out_h) return;
+    POINT pt = { 0, 0 };
+    GetCursorPos(&pt);
+    HMONITOR mon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO mi;
+    memset(&mi, 0, sizeof(mi));
+    mi.cbSize = sizeof(mi);
+    if (!mon || !GetMonitorInfoW(mon, &mi)) {
+        *out_x = 0.0f;
+        *out_y = 0.0f;
+        *out_w = 1536.0f;
+        *out_h = 824.0f;
+        return;
+    }
+    float scale = 1.0f;
+    static HMODULE s_shcore = NULL;
+    static PFN_GetDpiForMonitor s_get_dpi = NULL;
+    static int s_tried = 0;
+    if (!s_tried) {
+        s_tried = 1;
+        s_shcore = LoadLibraryW(L"shcore.dll");
+        if (s_shcore) {
+            s_get_dpi = (PFN_GetDpiForMonitor)(void *)GetProcAddress(s_shcore, "GetDpiForMonitor");
+        }
+    }
+    if (s_get_dpi) {
+        UINT dx = 96u, dy = 96u;
+        if (SUCCEEDED(s_get_dpi(mon, 0, &dx, &dy)) && dx >= 48u) {
+            scale = (float)dx / 96.0f;
+        }
+    } else {
+        HDC hdc = GetDC(NULL);
+        if (hdc) {
+            int dpi = GetDeviceCaps(hdc, LOGPIXELSX);
+            if (dpi >= 48) scale = (float)dpi / 96.0f;
+            ReleaseDC(NULL, hdc);
+        }
+    }
+    if (!(scale > 0.0f)) scale = 1.0f;
+    float fx = (float)mi.rcMonitor.left;
+    float fy = (float)mi.rcMonitor.top;
+    *out_x = fx + (float)(mi.rcWork.left - mi.rcMonitor.left) / scale;
+    *out_y = fy + (float)(mi.rcWork.top - mi.rcMonitor.top) / scale;
+    *out_w = (float)(mi.rcWork.right - mi.rcWork.left) / scale;
+    *out_h = (float)(mi.rcWork.bottom - mi.rcWork.top) / scale;
 }
 
 int32_t wt_app_data_dir(char *out_buf, size_t out_cap) {

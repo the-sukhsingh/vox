@@ -57,6 +57,9 @@ void wt_kbd_set_bindings(const char *transcribe, const char *post_process, const
                          int32_t activation_mode, uint32_t hold_threshold_ms, int32_t enabled);
 int32_t wt_kbd_poll_action(void);
 int32_t wt_kbd_poll_diag(char *out_buf, size_t out_cap);
+void wt_kbd_start_capture(void);
+void wt_kbd_cancel_capture(void);
+int32_t wt_kbd_poll_capture(char *out_buf, size_t out_cap);
 
 int32_t wt_clipboard_get(char *out_buf, size_t out_cap);
 int32_t wt_clipboard_set(const char *text);
@@ -80,6 +83,7 @@ int32_t wt_instance_acquire_or_signal(int32_t signal_show);
 int32_t wt_instance_poll_show(void);
 void wt_focus_main_window(void);
 void wt_instance_release(void);
+void wt_screen_work_area_pt(float *out_x, float *out_y, float *out_w, float *out_h);
 
 /* Streaming HTTPS downloader with live progress via WinHTTP */
 int32_t wt_dl_to_file(const char *url, const char *dest_path);

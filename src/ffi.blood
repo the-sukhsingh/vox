@@ -75,6 +75,9 @@ pub shareable extern service WinBridge {
     ) = "wt_kbd_set_bindings"
     fn kbd_poll_action() -> i32 = "wt_kbd_poll_action"
     fn kbd_poll_diag(mut out_buf: [u8]) -> i32 = "wt_kbd_poll_diag"
+    fn kbd_start_capture() = "wt_kbd_start_capture"
+    fn kbd_cancel_capture() = "wt_kbd_cancel_capture"
+    fn kbd_poll_capture(mut out_buf: [u8]) -> i32 = "wt_kbd_poll_capture"
 
     fn clipboard_get(mut out_buf: [u8]) -> i32 = "wt_clipboard_get"
     fn clipboard_set(text: std.ffi.CStr) -> i32 = "wt_clipboard_set"
@@ -103,6 +106,7 @@ pub shareable extern service WinBridge {
     fn instance_poll_show() -> i32 = "wt_instance_poll_show"
     fn focus_main_window() = "wt_focus_main_window"
     fn instance_release() = "wt_instance_release"
+    fn screen_work_area_pt(mut out_x: f32, mut out_y: f32, mut out_w: f32, mut out_h: f32) = "wt_screen_work_area_pt"
     fn dl_to_file(url: std.ffi.CStr, dest_path: std.ffi.CStr) -> i32 = "wt_dl_to_file"
     fn dl_progress(mut out_done: u64, mut out_total: u64) = "wt_dl_progress"
     fn dl_cancel_all() = "wt_dl_cancel_all"
