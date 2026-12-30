@@ -1,0 +1,756 @@
+namespace vox.ui_views
+
+
+@derive(Copy, Eq, Show)
+pub enum WinId { Main, Overlay }
+
+pub enum Msg {
+    None
+    PollHw
+    SelectTab { tab_ix: u64 }
+    ToggleDictate { post_process: bool }
+    CancelDictate
+    ToggleTheme
+    SaveSettings
+
+    // Studio & Scratchpad
+    CopyScratchpad
+    PasteScratchpad
+    CleanupScratchpad
+    ClearScratchpad
+    PickAndTranscribeFile
+    TranscribeTypedFile
+    UpdateFilePath { change: ui.FieldChange }
+
+    // Onboarding
+    ToggleOnboardingLang { code: str }
+    DownloadRecommendedPack
+    CompleteOnboarding
+
+    // General / Quick Controls
+    SetActivationMode { ix: u64 }
+    SelectModel { id: str }
+    SelectLanguage { lang: str }
+    SelectMic { idx: i32 }
+    ToggleDropdown { name: str }
+
+    // Transcripts
+    UpdateHistorySearch { change: ui.FieldChange }
+    PlayClip { file_name: str }
+    CopyText { text: str }
+    ToggleSaveEntry { id: i64 }
+    RerunAiEntry { id: i64 }
+    DeleteEntry { id: i64 }
+    ClearUnsavedHistory
+
+    // Models & AI
+    UpdateModelSearch { change: ui.FieldChange }
+    SetModelFilter { ix: u64 }
+    DownloadPack { id: str }
+    DownloadAsset { id: str }
+    DeletePack { id: str }
+    ImportTzfFile
+    UpdateNewWord { change: ui.FieldChange }
+    AddCustomWord
+    RemoveCustomWord { word: str }
+    ToggleFillerRemoval
+    UpdateNewFiller { change: ui.FieldChange }
+    AddFillerWord
+    RemoveFillerWord { word: str }
+    SetChineseScript { ix: u64 }
+    TogglePostProcess
+    SelectProvider { id: str }
+    UpdateApiKey { change: ui.FieldChange }
+    UpdateModelName { change: ui.FieldChange }
+    SelectLlmModel { model: str }
+    FetchLlmModels
+    SelectPrompt { id: str }
+    UpdatePromptBody { change: ui.FieldChange }
+    UpdateNewPrompt { change: ui.FieldChange }
+    AddPrompt
+    UpdateTestSample { change: ui.FieldChange }
+    RunTestCleanup
+
+    // System
+    UpdateShortcutTranscribe { change: ui.FieldChange }
+    UpdateShortcutPostProcess { change: ui.FieldChange }
+    UpdateShortcutCancel { change: ui.FieldChange }
+    SetChannelMode { ch: i32 }
+    SetHistoryLimit { lim: u64 }
+    SetPasteMethod { ix: u64 }
+    ToggleKeepClipboard
+    ToggleTrailingSpace
+    ToggleAutoSubmit
+    ToggleReliablePaste
+    SetOverlayStyle { ix: u64 }
+    SetOverlayPos { ix: u64 }
+    ToggleAlwaysOnMic
+    ToggleAudioFeedback
+    SetSoundTheme { ix: u64 }
+    TestChime
+    ToggleMuteWhileRec
+    SetThreads { n: u32 }
+    SetBeam { b: u32 }
+    ToggleLowCpu
+    ToggleTinyPar
+    ToggleVad
+    ToggleChunking
+    SetUnloadTimeout { ix: u64 }
+    SetRetention { ix: u64 }
+    ToggleAutostart
+    ToggleStartHidden
+    ToggleTrayIcon
+    ToggleDebugMode
+    OpenFolder { path: str }
+    DismissNotice { id: str }
+    ResetDefaults
+    ShowMainWindow
+    QuitApp
+}
+
+pub fn app_theme(s: vox.engine.AppState) -> ui.tokens.Theme {
+    match s.settings.ui_theme {
+        .Dark => .Dark,
+        .Light => .Light,
+    }
+}
+
+priv fn tf(s: str) -> ui.TextField {
+    ui.TextField { value: s.clone() }
+}
+
+pub fn draw_window(win: WinId, st: vox.engine.AppState, mut v: ui.View<Msg>) {
+    match win {
+        .Main => draw_main_studio(st, mut v),
+        .Overlay => draw_overlay_hud(st, mut v),
+    }
+}
+
+priv fn draw_overlay_hud(st: vox.engine.AppState, mut v: ui.View<Msg>) {
+    let t = ui.kit.kit_theme(.Dark)
+    let is_rec = st.phase is .Recording
+    let dot_color = match st.phase {
+        .Idle => ui.Color.srgb(48u8, 163u8, 107u8, 1.0),
+        .Recording => ui.Color.srgb(232u8, 71u8, 77u8, 1.0),
+        .Transcribing => ui.Color.srgb(245u8, 166u8, 36u8, 1.0),
+        .PostProcessing => ui.Color.srgb(245u8, 166u8, 36u8, 1.0),
+    }
+    let label = match st.phase {
+        .Idle => "Ready",
+        .Recording => "Listening",
+        .Transcribing => "Transcribing...",
+        .PostProcessing => "AI Cleanup...",
+    }
+    let card_st = v.style(ui.Style {
+        bg: .Some(ui.Color.srgb(20u8, 23u8, 28u8, 0.94)),
+        border_w: 1.0,
+        border: .Some(dot_color.with_alpha(0.45)),
+        radius: 16.0,
+        corners: .Squircle,
+        pad: ui.Insets.xy(14.0, 10.0),
+    })
+    v.col("hud", ui.Box { h: .Fill, gap: 6.0, style: card_st }) { mut v =>
+        v.row("top", ui.Box { align: .Center, gap: 10.0 }) { mut v =>
+            let dot_st = v.style(ui.Style { bg: .Some(dot_color), radius: 99.0 })
+            v.rect("dot", ui.Box { w: .Fixed { pt: 8.0 }, h: .Fixed { pt: 8.0 }, style: dot_st })
+            let lbl_st = v.style(ui.Style.plain().with_font(ui.Font.sized(12.5, ui.FACE_SEMIBOLD)).with_color(t.text))
+            v.text("lbl", label, lbl_st)
+            v.spacer("sp", .Fill, .Hug)
+            draw_spectrum_bars(st.bars16, dot_color, 128.0, 18.0, mut v)
+        }
+        if st.settings.overlay_style is .LiveCaption && is_rec {
+            let text_shown = if !st.live_committed.is_empty() || !st.live_open.is_empty() || !st.live_tail.is_empty() {
+                "${st.live_committed} ${st.live_open} ${st.live_tail}".trim()
+            } else {
+                "Speak now — TinyASR live..."
+            }
+            let cap_st = v.style(ui.Style.plain().with_font(ui.Font.sized(12.5, ui.FACE_REGULAR)).with_color(t.text.with_alpha(0.92)))
+            v.text("caption", text_shown, cap_st)
+        }
+    }
+}
+
+priv fn draw_spectrum_bars(bars: [f32; 16], color: ui.Color, w: f32, h: f32, mut v: ui.View<Msg>) {
+    v.row("bars", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, gap: 3.0, align: .Center }) { mut v =>
+        v.decorative()
+        for i in 0..16u64 {
+            let bh = 3.0 + bars[i] * (h - 3.0)
+            let bst = v.style(ui.Style { bg: .Some(color), radius: 2.0 })
+            v.rect("b$i", ui.Box { w: .Fixed { pt: 4.0 }, h: .Fixed { pt: bh }, style: bst })
+        }
+    }
+}
+
+priv fn draw_main_studio(st: vox.engine.AppState, mut v: ui.View<Msg>) {
+    let theme = app_theme(st)
+    let t = ui.kit.kit_theme(theme)
+    let root_st = v.style(ui.Style { bg: .Some(t.bg), pad: ui.Insets.all(18.0) })
+    let accent = ui.Color.srgb(232u8, 89u8, 92u8, 1.0)
+    let ok_col = ui.Color.srgb(61u8, 184u8, 122u8, 1.0)
+
+    v.col("root", ui.Box { h: .Fill, gap: 14.0, style: root_st }) { mut v =>
+        // 1. Redesigned Command-Center Top Dock (Hero Dictation Bar + Navigation Pills)
+        draw_hero_dock(st, theme, accent, ok_col, mut v)
+
+        // Active Notices Strip
+        if !st.notices.is_empty() {
+            let n = st.notices[0]
+            let warn_st = v.style(ui.Style {
+                bg: .Some(ui.Color.srgb(245u8, 166u8, 36u8, 0.14)),
+                border_w: 1.0,
+                border: .Some(ui.Color.srgb(245u8, 166u8, 36u8, 0.45)),
+                radius: 8.0,
+                pad: ui.Insets.xy(12.0, 8.0),
+            })
+            v.row("notice_bar", ui.Box { align: .Center, gap: 10.0, style: warn_st }) { mut v =>
+                let ts = v.style(ui.Style.plain().with_color(t.text).with_font(ui.Font.sized(12.5, ui.FACE_SEMIBOLD)))
+                v.text("nt", "${n.title}: ${n.detail}", ts)
+                v.spacer("nsp", .Fill, .Hug)
+                ui.kit.button(mut v, "ndis", "Dismiss", .{ kind: .Ghost, size: .Sm }, theme, .DismissNotice { id: n.id.clone() })
+            }
+        }
+
+        // 2. Scrollable Active Workspace Content
+        v.scroll("body_scroll", ui.Box { h: .Fill }) { mut v =>
+            v.col("body", ui.Box { h: .Hug, gap: 14.0 }) { mut v =>
+                match st.active_tab {
+                    .Studio => draw_tab_studio(st, theme, mut v),
+                    .Transcripts => draw_tab_transcripts(st, theme, mut v),
+                    .ModelsAi => draw_tab_models_ai(st, theme, mut v),
+                    .System => draw_tab_system(st, theme, mut v),
+                }
+            }
+        }
+    }
+}
+
+priv fn draw_hero_dock(st: vox.engine.AppState, theme: ui.tokens.Theme, accent: ui.Color, ok_col: ui.Color, mut v: ui.View<Msg>) {
+    let t = ui.kit.kit_theme(theme)
+    let is_rec = st.phase is .Recording
+    let dock_st = v.style(ui.Style {
+        bg: .Some(t.surface),
+        border_w: 1.0,
+        border: .Some(if is_rec { accent.with_alpha(0.6) } else { t.border }),
+        radius: 14.0,
+        corners: .Squircle,
+        pad: ui.Insets.xy(16.0, 12.0),
+    })
+
+    let tab_ix: u64 = match st.active_tab {
+        .Studio => 0u64,
+        .Transcripts => 1u64,
+        .ModelsAi => 2u64,
+        .System => 3u64,
+    }
+
+    v.col("hero_dock", ui.Box { gap: 10.0, style: dock_st }) { mut v =>
+        v.row("top_row", ui.Box { align: .Center, gap: 12.0 }) { mut v =>
+            // Brand + Status
+            v.col("brand", ui.Box { w: .Hug, gap: 1.0 }) { mut v =>
+                let title_st = v.style(ui.Style.plain().with_font(ui.Font.sized(16.0, ui.FACE_SEMIBOLD)).with_color(t.text))
+                let sub_st = v.style(ui.Style.plain().with_font(ui.Font.sized(11.5, ui.FACE_REGULAR)).with_color(if is_rec { accent } else { ok_col }))
+                v.text("app_name", "VOX · TinyASR", title_st)
+                v.text("status", "${st.status_msg} · ${st.settings.selected_model} (${st.settings.selected_language})", sub_st)
+            }
+
+            v.spacer("s1", .Fill, .Hug)
+
+            // Live 16-band spectrum meter
+            draw_spectrum_bars(st.bars16, if is_rec { accent } else { t.subtle.with_alpha(0.4) }, 128.0, 24.0, mut v)
+
+            // Primary Dictation Action Buttons
+            ui.kit.button(
+                mut v,
+                "btn_dictate",
+                if is_rec { "Stop (${st.settings.shortcut_transcribe})" } else { "Dictate (${st.settings.shortcut_transcribe})" },
+                .{ kind: if is_rec { .Danger } else { .Primary }, size: .Md },
+                theme,
+                .ToggleDictate { post_process: false },
+            )
+            if !is_rec {
+                ui.kit.button(
+                    mut v,
+                    "btn_dictate_ai",
+                    "Dictate + AI",
+                    .{ kind: .Secondary, size: .Md },
+                    theme,
+                    .ToggleDictate { post_process: true },
+                )
+            } else {
+                ui.kit.button(mut v, "btn_cancel", "Cancel", .{ kind: .Ghost, size: .Md }, theme, .CancelDictate)
+            }
+            ui.kit.button(
+                mut v,
+                "btn_theme",
+                if theme is .Dark { "Light" } else { "Dark" },
+                .{ kind: .Ghost, size: .Sm },
+                theme,
+                .ToggleTheme,
+            )
+        }
+
+        ui.kit.tabs(
+            mut v,
+            "main_tabs",
+            ["Studio", "Transcripts (${st.history.len()})", "Models & AI", "System"],
+            tab_ix,
+            .Pill,
+            theme,
+            { ix => .SelectTab { tab_ix: ix } },
+        )
+    }
+}
+
+priv fn draw_tab_studio(st: vox.engine.AppState, theme: ui.tokens.Theme, mut v: ui.View<Msg>) {
+    let t = ui.kit.kit_theme(theme)
+
+    // Onboarding card if user hasn't finished setup or chosen model isn't installed
+    if !st.settings.onboarding_done {
+        ui.kit.card_titled(
+            mut v,
+            "onboard_card",
+            "Quick Setup — Pick Your Spoken Languages",
+            "Select the languages you speak. Vox downloads the matching ~32 MiB TinyASR INT4 pack + Silero VAD + TinyLID + TinyPar.",
+            .Elevated,
+            theme,
+        ) { mut v =>
+            let langs: [str] = ["en", "es", "fr", "de", "it", "pt", "ru", "uk", "hi", "zh", "ja", "ko", "ar"]
+            v.row("lang_chips", ui.Box { gap: 6.0 }) { mut v =>
+                for l in langs {
+                    let active = st.onboarding_langs.contains(l)
+                    ui.kit.button(
+                        mut v,
+                        "ol_$l",
+                        l,
+                        .{ kind: if active { .Primary } else { .Secondary }, size: .Sm },
+                        theme,
+                        .ToggleOnboardingLang { code: l.clone() },
+                    )
+                }
+            }
+            let rec = vox.catalog.recommend_for_languages(st.onboarding_langs.view_of())
+            v.row("onboard_actions", ui.Box { align: .Center, gap: 10.0 }) { mut v =>
+                let info_st = v.style(ui.Style.plain().with_color(t.muted).with_font(ui.Font.sized(12.0, ui.FACE_REGULAR)))
+                v.text("rec_lbl", "Recommended pack: $rec", info_st)
+                v.spacer("osp", .Fill, .Hug)
+                ui.kit.button(mut v, "dl_rec", "Download Pack & Finish Setup", .{ kind: .Primary, size: .Md }, theme, .DownloadRecommendedPack)
+                ui.kit.button(mut v, "skip_ob", "Skip", .{ kind: .Ghost, size: .Sm }, theme, .CompleteOnboarding)
+            }
+        }
+    }
+
+    // Live Dictation Scratchpad Card
+    ui.kit.card_titled(
+        mut v,
+        "scratchpad",
+        "Live Dictation Pad",
+        "Real-time TinyASR streaming output + second-pass context re-decoding.",
+        .Default,
+        theme,
+    ) { mut v =>
+        let display_txt = if st.phase is .Recording {
+            let live = "${st.live_committed} ${st.live_open} ${st.live_tail}".trim()
+            if live.is_empty() { "Listening for speech..." } else { live }
+        } else if !st.scratchpad_text.is_empty() {
+            st.scratchpad_text.clone()
+        } else {
+            "Press ${st.settings.shortcut_transcribe} anywhere (hold to push-to-talk, or tap to toggle), or click Dictate above."
+        }
+        let pad_box = v.style(ui.Style {
+            bg: .Some(t.bg),
+            border_w: 1.0,
+            border: .Some(t.border),
+            radius: 10.0,
+            pad: ui.Insets.all(14.0),
+        })
+        let txt_st = v.style(ui.Style.plain().with_font(ui.Font.sized(14.0, ui.FACE_REGULAR)).with_color(t.text))
+        v.col("pad_area", ui.Box { style: pad_box }) { mut v =>
+            v.text("pad_text", display_txt, txt_st)
+        }
+        v.row("pad_actions", ui.Box { gap: 8.0 }) { mut v =>
+            ui.kit.button(mut v, "p_copy", "Copy", .{ kind: .Secondary, size: .Sm }, theme, .CopyScratchpad)
+            ui.kit.button(mut v, "p_paste", "Paste to Active App", .{ kind: .Secondary, size: .Sm }, theme, .PasteScratchpad)
+            ui.kit.button(mut v, "p_ai", "Run AI Cleanup", .{ kind: .Secondary, size: .Sm }, theme, .CleanupScratchpad)
+            v.spacer("psp", .Fill, .Hug)
+            ui.kit.button(mut v, "p_clr", "Clear", .{ kind: .Ghost, size: .Sm }, theme, .ClearScratchpad)
+        }
+    }
+
+    // Quick Controls Row (Activation Mode + Audio File Transcription)
+    v.row("studio_grid", ui.Box { gap: 14.0, align: .Start }) { mut v =>
+        v.col("left_col", ui.Box { w: .Fill, gap: 12.0 }) { mut v =>
+            ui.kit.card_titled(mut v, "quick_cfg", "Dictation Controls", "Mode, language, and microphone.", .Default, theme) { mut v =>
+                let act_ix: u64 = match st.settings.activation_mode {
+                    .Toggle => 0u64,
+                    .PushToTalk => 1u64,
+                    .HoldOrToggle => 2u64,
+                }
+                ui.kit.segments(mut v, "act_seg", ["Toggle", "Push-to-Talk", "Hold / Toggle"], act_ix, 320.0, theme, { ix => .SetActivationMode { ix } })
+
+                let langs = st.available_langs
+                v.row("ql_row", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+                    let l_st = v.style(ui.Style.plain().with_color(t.muted).with_font(ui.Font.sized(12.0, ui.FACE_REGULAR)))
+                    v.text("l_lbl", "Language:", l_st)
+                    ui.kit.button(
+                        mut v,
+                        "lang_auto",
+                        "Auto (TinyLID)",
+                        .{ kind: if st.settings.selected_language == "auto" { .Primary } else { .Secondary }, size: .Sm },
+                        theme,
+                        .SelectLanguage { lang: "auto" },
+                    )
+                    for code in langs {
+                        ui.kit.button(
+                            mut v,
+                            "lang_$code",
+                            code,
+                            .{ kind: if st.settings.selected_language == code { .Primary } else { .Secondary }, size: .Sm },
+                            theme,
+                            .SelectLanguage { lang: code.clone() },
+                        )
+                    }
+                }
+            }
+        }
+
+        v.col("right_col", ui.Box { w: .Fill, gap: 12.0 }) { mut v =>
+            ui.kit.card_titled(mut v, "file_tx", "Transcribe Audio File", "WAV, MP3, M4A, AAC, FLAC decoded via Windows Media Foundation & TinyASR.", .Default, theme) { mut v =>
+                v.row("file_row", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                    ui.kit.field(mut v, "fpath", "Path to audio file...", tf(st.file_path_draft), theme, { move change => .UpdateFilePath { change } })
+                    ui.kit.button(mut v, "f_run", "Transcribe", .{ kind: .Primary, size: .Md }, theme, .TranscribeTypedFile)
+                }
+                ui.kit.button(mut v, "f_pick", "Browse Audio File...", .{ kind: .Secondary, size: .Sm }, theme, .PickAndTranscribeFile)
+            }
+        }
+    }
+}
+
+priv fn draw_tab_transcripts(st: vox.engine.AppState, theme: ui.tokens.Theme, mut v: ui.View<Msg>) {
+    let t = ui.kit.kit_theme(theme)
+    v.row("hist_bar", ui.Box { gap: 10.0, align: .Center }) { mut v =>
+        ui.kit.field(mut v, "h_search", "Search transcripts...", tf(st.history_search), theme, { move change => .UpdateHistorySearch { change } })
+        ui.kit.button(mut v, "h_clear", "Clear Unsaved", .{ kind: .Danger, size: .Md }, theme, .ClearUnsavedHistory)
+    }
+
+    let q = std.text.ascii_lower_str(st.history_search.trim())
+    let shown: u64 = 0
+    for entry in st.history {
+        let shown_text = if !entry.cleaned_text.is_empty() { entry.cleaned_text.clone() } else { entry.raw_text.clone() }
+        if !q.is_empty() {
+            let match_ok = std.text.ascii_lower_str(shown_text).contains(q)
+                || std.text.ascii_lower_str(entry.raw_text).contains(q)
+                || std.text.ascii_lower_str(entry.language).contains(q)
+            if !match_ok { continue }
+        }
+        shown += 1
+        ui.kit.card_toned(mut v, "he_${entry.id}", .Default, theme) { mut v =>
+            v.row("hdr", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
+                let meta_st = v.style(ui.Style.plain().with_font(ui.Font.sized(12.0, ui.FACE_SEMIBOLD)).with_color(t.muted))
+                v.text("meta", "${entry.title} · ${entry.language} · ${entry.model_id}", meta_st)
+                v.spacer("sp", .Fill, .Hug)
+                if !entry.file_name.is_empty() {
+                    ui.kit.button(mut v, "play", "Play", .{ kind: .Ghost, size: .Sm }, theme, .PlayClip { file_name: entry.file_name.clone() })
+                }
+                ui.kit.button(mut v, "ai", "AI Clean", .{ kind: .Ghost, size: .Sm }, theme, .RerunAiEntry { id: entry.id })
+                ui.kit.button(mut v, "cp", "Copy", .{ kind: .Ghost, size: .Sm }, theme, .CopyText { text: shown_text.clone() })
+                ui.kit.button(mut v, "pin", if entry.saved { "Pinned" } else { "Pin" }, .{ kind: if entry.saved { .Primary } else { .Ghost }, size: .Sm }, theme, .ToggleSaveEntry { id: entry.id })
+                ui.kit.button(mut v, "del", "Delete", .{ kind: .Ghost, size: .Sm }, theme, .DeleteEntry { id: entry.id })
+            }
+            let body_st = v.style(ui.Style.plain().with_font(ui.Font.sized(13.5, ui.FACE_REGULAR)).with_color(t.text))
+            v.text("txt", shown_text, body_st)
+        }
+    }
+
+    if shown == 0 {
+        let empty_st = v.style(ui.Style.plain().with_color(t.muted))
+        v.text("empty_h", "No matching transcripts yet.", empty_st)
+    }
+}
+
+priv fn draw_tab_models_ai(st: vox.engine.AppState, theme: ui.tokens.Theme, mut v: ui.View<Msg>) {
+    let t = ui.kit.kit_theme(theme)
+
+    // 1. Shared Runtime Assets (Silero VAD, TinyLID, TinyPar)
+    ui.kit.card_titled(mut v, "shared_assets", "TinyASR Runtime Components", "Silero VAD is required; TinyLID enables 78-language auto detection; TinyPar adds paragraph breaks.", .Default, theme) { mut v =>
+        for asset in vox.catalog.shared_assets() {
+            let installed = st.installed_assets.contains(asset.id)
+            v.row("sa_${asset.id}", ui.Box { align: .Center, gap: 10.0 }) { mut v =>
+                v.col("info", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                    let nm_st = v.style(ui.Style.plain().with_font(ui.Font.sized(13.0, ui.FACE_SEMIBOLD)).with_color(t.text))
+                    let ds_st = v.style(ui.Style.plain().with_font(ui.Font.sized(11.5, ui.FACE_REGULAR)).with_color(t.muted))
+                    v.text("nm", "${asset.name} (${asset.size_mb})", nm_st)
+                    v.text("ds", asset.description, ds_st)
+                }
+                if installed {
+                    let ok_st = v.style(ui.Style.plain().with_color(ui.Color.srgb(61u8, 184u8, 122u8, 1.0)).with_font(ui.Font.sized(12.0, ui.FACE_SEMIBOLD)))
+                    v.text("ok", "Installed", ok_st)
+                } else {
+                    ui.kit.button(mut v, "dl", "Download", .{ kind: .Primary, size: .Sm }, theme, .DownloadAsset { id: asset.id.clone() })
+                }
+            }
+        }
+    }
+
+    // 2. TinyASR 38 Language Packs
+    ui.kit.card_titled(mut v, "packs_card", "TinyASR Quantized INT4 Language Packs (75+ Languages)", "Download ~30-39 MiB packs from TelegramMessenger/TinyASR or import a local .tzf file.", .Default, theme) { mut v =>
+        v.row("m_tools", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            ui.kit.field(mut v, "m_search", "Search language or pack id...", tf(st.model_search), theme, { move change => .UpdateModelSearch { change } })
+            ui.kit.segments(mut v, "m_filt", ["All", "Recommended", "Installed"], st.model_filter, 260.0, theme, { ix => .SetModelFilter { ix } })
+            ui.kit.button(mut v, "m_imp", "Import .tzf", .{ kind: .Secondary, size: .Sm }, theme, .ImportTzfFile)
+        }
+
+        let mq = std.text.ascii_lower_str(st.model_search.trim())
+        for pack in vox.catalog.all_packs() {
+            let installed = st.installed_packs.contains(pack.id)
+            if st.model_filter == 1 && !pack.recommended { continue }
+            if st.model_filter == 2 && !installed { continue }
+            if !mq.is_empty() {
+                let hit = std.text.ascii_lower_str(pack.id).contains(mq)
+                    || std.text.ascii_lower_str(pack.name).contains(mq)
+                    || std.text.ascii_lower_str(std.text.join(pack.language_labels, " ")).contains(mq)
+                if !hit { continue }
+            }
+            let active = st.settings.selected_model == pack.id
+            v.row("pk_${pack.id}", ui.Box { align: .Center, gap: 10.0 }) { mut v =>
+                v.col("pinfo", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                    let nm_st = v.style(ui.Style.plain().with_font(ui.Font.sized(13.0, ui.FACE_SEMIBOLD)).with_color(t.text))
+                    let ds_st = v.style(ui.Style.plain().with_font(ui.Font.sized(11.5, ui.FACE_REGULAR)).with_color(t.muted))
+                    let langs_str = std.text.join(pack.language_labels, ", ")
+                    v.text("nm", "${pack.name} [${pack.id}] · ${pack.size_mb}", nm_st)
+                    v.text("ds", "$langs_str — ${pack.description}", ds_st)
+                }
+                if installed {
+                    if active {
+                        let ac_st = v.style(ui.Style.plain().with_color(ui.Color.srgb(61u8, 184u8, 122u8, 1.0)).with_font(ui.Font.sized(12.0, ui.FACE_SEMIBOLD)))
+                        v.text("act", "Active", ac_st)
+                    } else {
+                        ui.kit.button(mut v, "use", "Use", .{ kind: .Primary, size: .Sm }, theme, .SelectModel { id: pack.id.clone() })
+                    }
+                    ui.kit.button(mut v, "del", "Delete", .{ kind: .Ghost, size: .Sm }, theme, .DeletePack { id: pack.id.clone() })
+                } else {
+                    ui.kit.button(mut v, "dl", "Download", .{ kind: .Secondary, size: .Sm }, theme, .DownloadPack { id: pack.id.clone() })
+                }
+            }
+        }
+    }
+
+    // 3. Custom Vocabulary & Filler Cleanup
+    ui.kit.card_titled(mut v, "vocab_card", "Custom Vocabulary & Text Cleanup", "Biases TinyASR beam search (ContextGraph) and applies fuzzy phonetic correction + filler removal.", .Default, theme) { mut v =>
+        v.row("cw_add", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            ui.kit.field(mut v, "cw_in", "Add hotword / proper noun...", tf(st.new_word_draft), theme, { move change => .UpdateNewWord { change } })
+            ui.kit.button(mut v, "cw_btn", "Add Word", .{ kind: .Primary, size: .Md }, theme, .AddCustomWord)
+        }
+        if !st.settings.custom_words.is_empty() {
+            v.row("cw_list", ui.Box { gap: 6.0 }) { mut v =>
+                for w in st.settings.custom_words {
+                    let wc = w.clone()
+                    ui.kit.button(mut v, "rmw_$w", "$w ×", .{ kind: .Secondary, size: .Sm }, theme, .RemoveCustomWord { word: wc })
+                }
+            }
+        }
+        ui.kit.switch(mut v, "sw_filler", "Remove Filler Words (um, uh, er, hmm)", st.settings.filler_removal, .ToggleFillerRemoval, theme)
+        v.row("cf_add", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            ui.kit.field(mut v, "cf_in", "Add custom filler word...", tf(st.new_filler_draft), theme, { move change => .UpdateNewFiller { change } })
+            ui.kit.button(mut v, "cf_btn", "Add Filler", .{ kind: .Secondary, size: .Md }, theme, .AddFillerWord)
+        }
+        if !st.settings.custom_fillers.is_empty() {
+            v.row("cf_list", ui.Box { gap: 6.0 }) { mut v =>
+                for f in st.settings.custom_fillers {
+                    let fc = f.clone()
+                    ui.kit.button(mut v, "rmf_$f", "$f ×", .{ kind: .Ghost, size: .Sm }, theme, .RemoveFillerWord { word: fc })
+                }
+            }
+        }
+        let zh_ix: u64 = match st.settings.chinese_script {
+            .AsTranscribed => 0u64,
+            .Simplified => 1u64,
+            .TraditionalTw => 2u64,
+            .TraditionalHk => 3u64,
+        }
+        v.row("zh_row", ui.Box { align: .Center, gap: 10.0 }) { mut v =>
+            let zl_st = v.style(ui.Style.plain().with_color(t.muted).with_font(ui.Font.sized(12.0, ui.FACE_REGULAR)))
+            v.text("zh_l", "Chinese Script:", zl_st)
+            ui.kit.segments(mut v, "zh_seg", ["As Transcribed", "Simplified", "Trad (TW)", "Trad (HK)"], zh_ix, 360.0, theme, { ix => .SetChineseScript { ix } })
+        }
+    }
+
+    // 4. AI Post-Processing Studio
+    ui.kit.card_titled(mut v, "ai_card", "AI Post-Processing (LLM Cleanup)", "Optional cleanup via OpenAI, Anthropic, OpenRouter, Groq, Ollama, or LM Studio.", .Default, theme) { mut v =>
+        ui.kit.switch(mut v, "sw_pp", "Enable AI Cleanup Automatically", st.settings.post_process_enabled, .TogglePostProcess, theme)
+        v.row("provs", ui.Box { gap: 6.0 }) { mut v =>
+            for p in vox.types.default_providers() {
+                ui.kit.button(
+                    mut v,
+                    "pv_${p.id}",
+                    p.label,
+                    .{ kind: if st.settings.post_process_provider_id == p.id { .Primary } else { .Secondary }, size: .Sm },
+                    theme,
+                    .SelectProvider { id: p.id.clone() },
+                )
+            }
+        }
+        let cur_key = st.settings.post_process_api_keys.lookup(st.settings.post_process_provider_id) ?? ""
+        let cur_model = st.settings.post_process_models.lookup(st.settings.post_process_provider_id) ?? ""
+        v.row("ai_creds", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            ui.kit.field(mut v, "ai_key", "API Key (optional for local Ollama)", tf(cur_key), theme, { move change => .UpdateApiKey { change } })
+            ui.kit.field(mut v, "ai_mod", "Model (e.g. gpt-4o-mini, llama3.2)", tf(cur_model), theme, { move change => .UpdateModelName { change } })
+            ui.kit.button(mut v, "ai_fetch", "Fetch Models", .{ kind: .Secondary, size: .Md }, theme, .FetchLlmModels)
+        }
+        if !st.llm_models.is_empty() {
+            v.row("llm_pick", ui.Box { gap: 6.0 }) { mut v =>
+                for m in st.llm_models[0..(if st.llm_models.len() > 8 { 8u64 } else { st.llm_models.len() })] {
+                    let mc = m.clone()
+                    let ms = m.clone()
+                    ui.kit.button(mut v, "lm_$m", ms, .{ kind: .Ghost, size: .Sm }, theme, .SelectLlmModel { model: mc })
+                }
+            }
+        }
+        v.row("prompts_row", ui.Box { gap: 6.0 }) { mut v =>
+            for pr in st.settings.post_process_prompts {
+                ui.kit.button(
+                    mut v,
+                    "pr_${pr.id}",
+                    pr.name,
+                    .{ kind: if st.settings.post_process_prompt_id == pr.id { .Primary } else { .Secondary }, size: .Sm },
+                    theme,
+                    .SelectPrompt { id: pr.id.clone() },
+                )
+            }
+        }
+        let cur_body = ""
+        for pr in st.settings.post_process_prompts {
+            if pr.id == st.settings.post_process_prompt_id { cur_body = pr.body.clone() }
+        }
+        ui.kit.field(mut v, "pr_body", "Prompt template ($${output})...", tf(cur_body), theme, { move change => .UpdatePromptBody { change } })
+        v.row("pr_add", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            ui.kit.field(mut v, "pr_new", "New prompt name...", tf(st.new_prompt_draft), theme, { move change => .UpdateNewPrompt { change } })
+            ui.kit.button(mut v, "pr_btn", "Add Prompt", .{ kind: .Secondary, size: .Md }, theme, .AddPrompt)
+        }
+        v.row("ai_test", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            ui.kit.field(mut v, "tsamp", "Test sample...", tf(st.llm_test_sample), theme, { move change => .UpdateTestSample { change } })
+            ui.kit.button(mut v, "trun", "Test AI Cleanup", .{ kind: .Primary, size: .Md }, theme, .RunTestCleanup)
+        }
+        if !st.llm_test_output.is_empty() {
+            let out_st = v.style(ui.Style.plain().with_color(t.text).with_font(ui.Font.sized(12.5, ui.FACE_REGULAR)))
+            v.text("tout", st.llm_test_output, out_st)
+        }
+    }
+}
+
+priv fn draw_tab_system(st: vox.engine.AppState, theme: ui.tokens.Theme, mut v: ui.View<Msg>) {
+    let t = ui.kit.kit_theme(theme)
+
+    v.row("sys_cols", ui.Box { gap: 14.0, align: .Start }) { mut v =>
+        v.col("sc1", ui.Box { w: .Fill, gap: 12.0 }) { mut v =>
+            ui.kit.card_titled(mut v, "sc_card", "Global Shortcuts & Delivery", "Hotkeys and how Vox pastes text into the focused window.", .Default, theme) { mut v =>
+                v.row("sc_row", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                    ui.kit.field(mut v, "sc_tr", "Transcribe (Ctrl+Space)", tf(st.settings.shortcut_transcribe), theme, { move change => .UpdateShortcutTranscribe { change } })
+                    ui.kit.field(mut v, "sc_pp", "AI Cleanup (Ctrl+Shift+Space)", tf(st.settings.shortcut_post_process), theme, { move change => .UpdateShortcutPostProcess { change } })
+                    ui.kit.field(mut v, "sc_ca", "Cancel (Escape)", tf(st.settings.shortcut_cancel), theme, { move change => .UpdateShortcutCancel { change } })
+                }
+                let pm_ix: u64 = match st.settings.paste_method {
+                    .CtrlV => 0u64,
+                    .Direct => 1u64,
+                    .ShiftInsert => 2u64,
+                    .CtrlShiftV => 3u64,
+                    .None => 4u64,
+                    .ExternalScript => 5u64,
+                }
+                ui.kit.segments(mut v, "pm_seg", ["Ctrl+V", "Direct", "Shift+Ins", "Ctrl+Sh+V", "ClipOnly", "Script"], pm_ix, 380.0, theme, { ix => .SetPasteMethod { ix } })
+                ui.kit.switch(mut v, "sw_keep_clip", "Keep Transcript on Clipboard", st.settings.keep_clipboard, .ToggleKeepClipboard, theme)
+                ui.kit.switch(mut v, "sw_space", "Append Trailing Space", st.settings.append_trailing_space, .ToggleTrailingSpace, theme)
+                ui.kit.switch(mut v, "sw_submit", "Auto-Submit (Enter after paste)", st.settings.auto_submit, .ToggleAutoSubmit, theme)
+                ui.kit.switch(mut v, "sw_rel_paste", "Reliable Paste Delay", st.settings.reliable_paste, .ToggleReliablePaste, theme)
+            }
+
+            ui.kit.card_titled(mut v, "ov_card", "Floating HUD Overlay & Audio Hardware", "Always-on-top live overlay, microphone, channels, and chimes.", .Default, theme) { mut v =>
+                let ov_ix: u64 = match st.settings.overlay_style {
+                    .LiveCaption => 0u64,
+                    .Compact => 1u64,
+                    .Hidden => 2u64,
+                }
+                ui.kit.segments(mut v, "ov_seg", ["Live Caption", "Compact Pill", "Hidden"], ov_ix, 300.0, theme, { ix => .SetOverlayStyle { ix } })
+                let pos_ix: u64 = match st.settings.overlay_pos { .Bottom => 0u64, .Top => 1u64 }
+                ui.kit.segments(mut v, "pos_seg", ["Bottom", "Top"], pos_ix, 180.0, theme, { ix => .SetOverlayPos { ix } })
+                v.row("mic_pick", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+                    ui.kit.button(mut v, "m_def", "Default Mic", .{ kind: if st.settings.input_device_index < 0 { .Primary } else { .Secondary }, size: .Sm }, theme, .SelectMic { idx: -1i32 })
+                    for i in 0..st.input_devices.len() {
+                        let idx_i = i.to_i32()
+                        ui.kit.button(mut v, "m_$i", st.input_devices[i], .{ kind: if st.settings.input_device_index == idx_i { .Primary } else { .Secondary }, size: .Sm }, theme, .SelectMic { idx: idx_i })
+                    }
+                }
+                v.row("ch_pick", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+                    let l_st = v.style(ui.Style.plain().with_color(t.muted).with_font(ui.Font.sized(12.0, ui.FACE_REGULAR)))
+                    v.text("ch_l", "Channel:", l_st)
+                    ui.kit.button(mut v, "ch_avg", "Average", .{ kind: if st.settings.channel_mode < 0 { .Primary } else { .Secondary }, size: .Sm }, theme, .SetChannelMode { ch: -1i32 })
+                    ui.kit.button(mut v, "ch_0", "Ch 1", .{ kind: if st.settings.channel_mode == 0 { .Primary } else { .Secondary }, size: .Sm }, theme, .SetChannelMode { ch: 0i32 })
+                    ui.kit.button(mut v, "ch_1", "Ch 2", .{ kind: if st.settings.channel_mode == 1 { .Primary } else { .Secondary }, size: .Sm }, theme, .SetChannelMode { ch: 1i32 })
+                }
+                ui.kit.switch(mut v, "sw_aon", "Always-On Microphone", st.settings.always_on_mic, .ToggleAlwaysOnMic, theme)
+                ui.kit.switch(mut v, "sw_fb", "Audio Feedback Chimes", st.settings.audio_feedback, .ToggleAudioFeedback, theme)
+                v.row("sound_row", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                    let st_ix: u64 = match st.settings.sound_theme { .Marimba => 0u64, .Pop => 1u64, .Custom => 2u64 }
+                    ui.kit.segments(mut v, "snd_seg", ["Marimba", "Pop", "Custom"], st_ix, 220.0, theme, { ix => .SetSoundTheme { ix } })
+                    ui.kit.button(mut v, "snd_test", "Test", .{ kind: .Secondary, size: .Sm }, theme, .TestChime)
+                }
+                ui.kit.switch(mut v, "sw_mute", "Mute System Audio While Recording", st.settings.mute_while_recording, .ToggleMuteWhileRec, theme)
+            }
+        }
+
+        v.col("sc2", ui.Box { w: .Fill, gap: 12.0 }) { mut v =>
+            ui.kit.card_titled(mut v, "eng_card", "TinyASR Engine & Lifecycle", "SIMD CPU threads, beam width, Silero VAD, TinyPar, and retention.", .Default, theme) { mut v =>
+                v.row("th_row", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+                    let l_st = v.style(ui.Style.plain().with_color(t.muted).with_font(ui.Font.sized(12.0, ui.FACE_REGULAR)))
+                    v.text("th_l", "Threads:", l_st)
+                    for n in [1u32, 2u32, 4u32, 8u32] {
+                        ui.kit.button(mut v, "th_$n", "$n", .{ kind: if st.settings.tinyasr_threads == n { .Primary } else { .Secondary }, size: .Sm }, theme, .SetThreads { n })
+                    }
+                    v.text("bm_l", "Beam:", l_st)
+                    for b in [1u32, 4u32, 6u32] {
+                        ui.kit.button(mut v, "bm_$b", "$b", .{ kind: if st.settings.tinyasr_beam == b { .Primary } else { .Secondary }, size: .Sm }, theme, .SetBeam { b })
+                    }
+                }
+                ui.kit.switch(mut v, "sw_lcpu", "Low-CPU Live Mode", st.settings.tinyasr_low_cpu, .ToggleLowCpu, theme)
+                ui.kit.switch(mut v, "sw_tpar", "TinyPar Paragraph Formatting", st.settings.tinypar_enabled, .ToggleTinyPar, theme)
+                ui.kit.switch(mut v, "sw_vad", "Silero VAD Silence Filtering", st.settings.vad_enabled, .ToggleVad, theme)
+                ui.kit.switch(mut v, "sw_chunk", "Long-Form Pause Chunking", st.settings.long_form_chunking, .ToggleChunking, theme)
+                let un_ix: u64 = match st.settings.unload_timeout {
+                    .Never => 0u64, .Immediately => 1u64, .Min2 => 2u64, .Min5 => 3u64, _ => 4u64,
+                }
+                ui.kit.segments(mut v, "un_seg", ["Keep RAM", "Immediate", "2m", "5m", "15m"], un_ix, 330.0, theme, { ix => .SetUnloadTimeout { ix } })
+                let ret_ix: u64 = match st.settings.retention_period {
+                    .PreserveLimit => 0u64, .Days3 => 1u64, .Weeks2 => 2u64, .Months3 => 3u64, .Never => 4u64,
+                }
+                ui.kit.segments(mut v, "ret_seg", ["Match Limit", "3d", "2w", "3m", "No WAV"], ret_ix, 330.0, theme, { ix => .SetRetention { ix } })
+                ui.kit.switch(mut v, "sw_auto", "Launch on Windows Startup", st.settings.autostart_enabled, .ToggleAutostart, theme)
+                ui.kit.switch(mut v, "sw_hid", "Start Hidden in Tray", st.settings.start_hidden, .ToggleStartHidden, theme)
+                ui.kit.switch(mut v, "sw_tray", "Show System Tray Icon", st.settings.show_tray_icon, .ToggleTrayIcon, theme)
+                ui.kit.switch(mut v, "sw_dbg", "Debug Mode & Live Logs", st.settings.debug_mode, .ToggleDebugMode, theme)
+            }
+
+            let ddir = st.paths.data_dir.clone()
+            let od_path = st.paths.data_dir.clone()
+            let om_path = st.paths.models_dir.clone()
+            ui.kit.card_titled(mut v, "paths_card", "Storage & Reset", ddir, .Default, theme) { mut v =>
+                v.row("p_btns", ui.Box { gap: 8.0 }) { mut v =>
+                    ui.kit.button(mut v, "op_d", "Open Data Dir", .{ kind: .Secondary, size: .Sm }, theme, .OpenFolder { path: od_path })
+                    ui.kit.button(mut v, "op_m", "Open Models Dir", .{ kind: .Secondary, size: .Sm }, theme, .OpenFolder { path: om_path })
+                    ui.kit.button(mut v, "rst", "Reset Defaults", .{ kind: .Danger, size: .Sm }, theme, .ResetDefaults)
+                }
+            }
+        }
+    }
+
+    if st.settings.debug_mode {
+        ui.kit.card_titled(mut v, "dbg_card", "Diagnostics & Live Logs", "Recent engine events and global keyboard hook feed.", .Outlined, theme) { mut v =>
+            if !st.diag_events.is_empty() {
+                let d_st = v.style(ui.Style.plain().with_color(t.muted).with_font(ui.Font.sized(11.5, ui.FACE_MONO)))
+                v.text("kdiag", "Recent keys: ${std.text.join(st.diag_events, ", ")}", d_st)
+            }
+            for line in st.logs[0..(if st.logs.len() > 12 { 12u64 } else { st.logs.len() })] {
+                let l_st = v.style(ui.Style.plain().with_color(t.muted).with_font(ui.Font.sized(11.5, ui.FACE_MONO)))
+                v.text("lg", "[${line.level}] ${line.msg}", l_st)
+            }
+        }
+    }
+}

@@ -1,0 +1,636 @@
+namespace vox.main
+
+
+@derive(cli.Command)
+pub struct CliArgs {
+    @cli.Command(long: "start-hidden", help: "Start with the main window hidden")
+    pub start_hidden: bool = false,
+
+    @cli.Command(long: "no-tray", help: "Disable the system tray icon")
+    pub no_tray: bool = false,
+
+    @cli.Command(long: "toggle-transcription", help: "Toggle recording on startup")
+    pub toggle_transcription: bool = false,
+
+    @cli.Command(long: "toggle-post-process", help: "Toggle recording with AI cleanup on startup")
+    pub toggle_post_process: bool = false,
+
+    @cli.Command(long: "debug", help: "Enable debug mode")
+    pub debug: bool = false,
+
+    @cli.Command(short: "f", long: "transcribe-file", help: "Transcribe an audio file headlessly and exit")
+    pub transcribe_file: str = "",
+
+    @cli.Command(long: "model", help: "Model pack id to use for --transcribe-file")
+    pub model: str = "",
+
+    @cli.Command(long: "list-models", help: "List TinyASR model packs and exit")
+    pub list_models: bool = false,
+
+    @cli.Command(long: "repeat", help: "Repeat --transcribe-file N times", default: "1")
+    pub repeat: u64,
+
+    @cli.Command(long: "json", help: "Emit CLI output as JSON")
+    pub json: bool = false,
+}
+
+@derive(std.Json)
+priv struct CliModelRow {
+    pub id: str
+    pub name: str
+    pub size_mb: str
+    pub installed: bool
+    pub languages: Vec<str>
+}
+
+@derive(std.Json)
+priv struct CliTranscribeOut {
+    pub text: str
+    pub language: str
+    pub model: str
+}
+
+priv fn handle_cli(args: CliArgs, paths: vox.storage.AppPaths, mut st: vox.engine.AppState) -> Option<u8> needs { http.Client, std.sys.Clock, std.sys.Fs, std.sys.Random, std.sys.Stdio, vox.ffi.WinBridge } fails { std.sys.IoError } {
+    if args.list_models {
+        if args.json {
+            let rows: Vec<CliModelRow> = []
+            for p in vox.catalog.all_packs() {
+                rows.push(CliModelRow {
+                    id: p.id.clone(),
+                    name: p.name.clone(),
+                    size_mb: p.size_mb.clone(),
+                    installed: vox.storage.is_model_installed(paths, p.id),
+                    languages: p.languages.clone(),
+                })
+            }
+            std.sys.Stdio.write_out("${std.json.encode(rows)}\n")?
+        } else {
+            for p in vox.catalog.all_packs() {
+                let st_str = if vox.storage.is_model_installed(paths, p.id) { "installed" } else { "available" }
+                let ls = std.text.join(p.languages, ", ")
+                std.sys.Stdio.write_out("${p.id}  [$st_str]  (${p.size_mb})  [$ls]\n")?
+            }
+        }
+        return .Some(0u8)
+    }
+
+    if !args.transcribe_file.is_empty() {
+        let model_ovr: Option<str> = if args.model.is_empty() { .None } else { .Some(args.model.clone()) }
+        let reps = if args.repeat == 0 { 1u64 } else { args.repeat }
+        let last_entry: Option<vox.types.HistoryEntry> = .None
+        for _ in 0..reps {
+            last_entry = vox.engine.transcribe_file(mut st, args.transcribe_file, model_ovr.clone())
+        }
+        if last_entry is .Some(e) {
+            let text_out = if !e.cleaned_text.is_empty() { e.cleaned_text } else { e.raw_text }
+            if args.json {
+                let out = CliTranscribeOut { text: text_out, language: e.language, model: e.model_id }
+                std.sys.Stdio.write_out("${std.json.encode(out)}\n")?
+            } else {
+                std.sys.Stdio.write_out("$text_out\n")?
+            }
+            return .Some(0u8)
+        }
+        std.sys.Stdio.eprintln("Failed to transcribe: ${args.transcribe_file}")
+        return .Some(1u8)
+    }
+
+    .None
+}
+
+priv fn persist(st: vox.engine.AppState) needs { std.sys.Fs } {
+    let _ = vox.storage.save_settings(st.paths, st.settings) catch { _ => () }
+}
+
+priv fn handle_msg(mut st: vox.engine.AppState, move msg: vox.ui_views.Msg, mut cmds: ui.Cmds<vox.ui_views.Msg>) needs { http.Client, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Random, vox.ffi.WinBridge } {
+    match move msg {
+        .None => {}
+        .PollHw => {
+            vox.engine.poll_recording_tick(mut st)
+
+            let kact = vox.ffi.WinBridge.kbd_poll_action()
+            if kact == 1i32 { vox.engine.start_recording(mut st, false) }
+            else if kact == 2i32 { vox.engine.stop_and_deliver(mut st) }
+            else if kact == 3i32 { vox.engine.start_recording(mut st, true) }
+            else if kact == 4i32 { vox.engine.cancel_recording(mut st) }
+            else if kact == 5i32 {
+                if st.phase is .Recording { vox.engine.stop_and_deliver(mut st) } else { vox.engine.start_recording(mut st, false) }
+            } else if kact == 6i32 {
+                if st.phase is .Recording { vox.engine.stop_and_deliver(mut st) } else { vox.engine.start_recording(mut st, true) }
+            }
+
+            let tev = vox.ffi.WinBridge.tray_poll_event()
+            if tev == 1i32 {
+                if st.phase is .Recording { vox.engine.stop_and_deliver(mut st) } else { vox.engine.start_recording(mut st, false) }
+            } else if tev == 2i32 {
+                st.show_window = true
+            } else if tev == 3i32 {
+                st.should_quit = true
+                cmds.quit()
+            }
+
+            if st.settings.debug_mode {
+                let dbuf: Vec<u8> = Vec.filled(128, 0u8)
+                let dn = vox.ffi.WinBridge.kbd_poll_diag(mut dbuf.slice_mut(0, dbuf.len()))
+                if dn > 0 {
+                    st.diag_events.insert(0, vox.ffi.buf_to_str(dbuf.view_of(), dn)) catch { _ => () }
+                    if st.diag_events.len() > 10 { let _ = st.diag_events.pop() catch { _ => "" } }
+                }
+            }
+
+            // Inactivity model unload watcher
+            if st.engine_handle != 0u64 && (st.phase is .Idle) {
+                let limit_s: Option<i64> = match st.settings.unload_timeout {
+                    .Never | .Immediately => .None,
+                    .Min2 => .Some(120i64),
+                    .Min5 => .Some(300i64),
+                    .Min10 => .Some(600i64),
+                    .Min15 => .Some(900i64),
+                    .Hour1 => .Some(3600i64),
+                }
+                if limit_s is .Some(lim) {
+                    let now_s = std.sys.Clock.wall().ns / 1_000_000_000
+                    if st.engine_last_used_s > 0 && (now_s - st.engine_last_used_s) >= lim {
+                        vox.engine.unload_engine(mut st)
+                    }
+                }
+            }
+        }
+        .SelectTab { tab_ix } => {
+            st.active_tab = match tab_ix {
+                0u64 => .Studio,
+                1u64 => .Transcripts,
+                2u64 => .ModelsAi,
+                _ => .System,
+            }
+        }
+        .ToggleDictate { post_process } => {
+            if st.phase is .Recording { vox.engine.stop_and_deliver(mut st) } else { vox.engine.start_recording(mut st, post_process) }
+        }
+        .CancelDictate => vox.engine.cancel_recording(mut st),
+        .ToggleTheme => {
+            st.settings.ui_theme = if st.settings.ui_theme is .Dark { .Light } else { .Dark }
+            persist(st)
+        }
+        .SaveSettings => persist(st),
+
+        .CopyScratchpad => {
+            if !st.scratchpad_text.is_empty() {
+                provide { std.mem.Arena } {
+                    let cs = std.ffi.CStr.from_str(st.scratchpad_text) ?? c""
+                    let _ = vox.ffi.WinBridge.clipboard_set(cs)
+                }
+                st.status_msg = "Copied to clipboard"
+            }
+        }
+        .PasteScratchpad => vox.engine.deliver_text(st.settings, st.scratchpad_text),
+        .CleanupScratchpad => {
+            if !st.scratchpad_text.is_empty() {
+                let (ai, _) = vox.engine.run_ai_cleanup(mut st, st.scratchpad_text)
+                if !ai.is_empty() { st.scratchpad_text = ai }
+            }
+        }
+        .ClearScratchpad => { st.scratchpad_text = ""; st.live_committed = "" },
+        .UpdateFilePath { change } => st.file_path_draft = change.text,
+        .TranscribeTypedFile => {
+            if !st.file_path_draft.trim().is_empty() {
+                let _ = vox.engine.transcribe_file(mut st, st.file_path_draft.trim(), .None)
+            }
+        }
+        .PickAndTranscribeFile => {
+            let pbuf: Vec<u8> = Vec.filled(1024, 0u8)
+            let pn = vox.ffi.WinBridge.pick_file(c"Select Audio File", c"*.wav;*.mp3;*.m4a;*.aac;*.flac", mut pbuf.slice_mut(0, pbuf.len()))
+            if pn > 0 {
+                let p = vox.ffi.buf_to_str(pbuf.view_of(), pn)
+                st.file_path_draft = p.clone()
+                let _ = vox.engine.transcribe_file(mut st, p, .None)
+            }
+        }
+
+        .ToggleOnboardingLang { code } => {
+            if st.onboarding_langs.contains(code) {
+                if st.onboarding_langs.len() > 1 {
+                    st.onboarding_langs.retain { c => c != code }
+                }
+            } else {
+                st.onboarding_langs.push(code)
+            }
+        }
+        .DownloadRecommendedPack => {
+            let rec = vox.catalog.recommend_for_languages(st.onboarding_langs.view_of())
+            st.settings.spoken_languages = st.onboarding_langs.clone()
+            st.settings.selected_model = rec.clone()
+            st.settings.selected_language = if st.onboarding_langs.len() == 1 { st.onboarding_langs[0].clone() } else { "auto" }
+            download_pack_and_assets(mut st, rec)
+            st.settings.onboarding_done = true
+            persist(st)
+        }
+        .CompleteOnboarding => {
+            st.settings.onboarding_done = true
+            persist(st)
+        }
+
+        .SetActivationMode { ix } => {
+            st.settings.activation_mode = match ix { 0u64 => .Toggle, 1u64 => .PushToTalk, _ => .HoldOrToggle }
+            vox.engine.sync_shortcuts_to_hook(st)
+            persist(st)
+        }
+        .SelectModel { id } => {
+            st.settings.selected_model = id
+            vox.engine.refresh_installed(mut st)
+            persist(st)
+        }
+        .SelectLanguage { lang } => {
+            st.settings.selected_language = lang
+            persist(st)
+        }
+        .SelectMic { idx } => { st.settings.input_device_index = idx; persist(st) },
+        .ToggleDropdown { name } => {
+            st.open_dropdown = if st.open_dropdown == name { "" } else { name }
+        }
+
+        .UpdateHistorySearch { change } => st.history_search = change.text,
+        .PlayClip { file_name } => {
+            let path = std.path.join(st.paths.recordings_dir, file_name)
+            provide { std.mem.Arena } {
+                let cp = std.ffi.CStr.from_str(path) ?? c""
+                let _ = vox.ffi.WinBridge.play_wav(cp, 1.0)
+            }
+        }
+        .CopyText { text } => {
+            provide { std.mem.Arena } {
+                let cs = std.ffi.CStr.from_str(text) ?? c""
+                let _ = vox.ffi.WinBridge.clipboard_set(cs)
+            }
+            st.status_msg = "Copied"
+        }
+        .ToggleSaveEntry { id } => {
+            let _ = vox.storage.toggle_history_saved(st.paths, id) catch { _ => () }
+            st.history = vox.storage.list_history(st.paths) catch { _ => st.history.clone() }
+        }
+        .RerunAiEntry { id } => {
+            let target_raw = ""
+            for e in st.history {
+                if e.id == id {
+                    target_raw = e.raw_text.clone()
+                    break
+                }
+            }
+            if !target_raw.is_empty() {
+                let (ai, pn) = vox.engine.run_ai_cleanup(mut st, target_raw)
+                if !ai.is_empty() {
+                    let _ = vox.storage.update_history_cleaned(st.paths, id, ai, pn) catch { _ => () }
+                    st.history = vox.storage.list_history(st.paths) catch { _ => st.history.clone() }
+                }
+            }
+        }
+        .DeleteEntry { id } => {
+            let _ = vox.storage.delete_history_entry(st.paths, id) catch { _ => () }
+            st.history = vox.storage.list_history(st.paths) catch { _ => st.history.clone() }
+        }
+        .ClearUnsavedHistory => {
+            let _ = vox.storage.clear_unsaved_history(st.paths) catch { _ => () }
+            st.history = vox.storage.list_history(st.paths) catch { _ => st.history.clone() }
+        }
+
+        .UpdateModelSearch { change } => st.model_search = change.text,
+        .SetModelFilter { ix } => st.model_filter = ix,
+        .DownloadPack { id } => download_pack_and_assets(mut st, id),
+        .DownloadAsset { id } => {
+            for a in vox.catalog.shared_assets() {
+                if a.id == id {
+                    let dest = vox.storage.shared_asset_path(st.paths, a)
+                    let _ = vox.storage.download_and_gunzip(a.url, dest) catch {
+                        _ => vox.engine.push_log(mut st, "ERROR", "Asset download failed")
+                    }
+                    vox.engine.refresh_installed(mut st)
+                }
+            }
+        }
+        .DeletePack { id } => {
+            if st.loaded_model_id == id { vox.engine.unload_engine(mut st) }
+            let _ = std.sys.Fs.remove(vox.storage.model_file_path(st.paths, id)) catch { _ => () }
+            vox.engine.refresh_installed(mut st)
+        }
+        .ImportTzfFile => {
+            let pbuf: Vec<u8> = Vec.filled(1024, 0u8)
+            let pn = vox.ffi.WinBridge.pick_file(c"Import TinyASR .tzf Model", c"*.tzf", mut pbuf.slice_mut(0, pbuf.len()))
+            if pn > 0 {
+                let p = vox.ffi.buf_to_str(pbuf.view_of(), pn)
+                let fname = std.path.file_name(p) ?? "custom.tzf"
+                let dest = std.path.join(st.paths.models_dir, fname)
+                let _ = try {
+                    let bytes = std.sys.Fs.read(p)?
+                    std.sys.Fs.write(dest, bytes)?
+                    vox.engine.refresh_installed(mut st)
+                    vox.engine.push_log(mut st, "INFO", "Imported $fname")
+                } catch { _ => () }
+            }
+        }
+
+        .UpdateNewWord { change } => st.new_word_draft = change.text,
+        .AddCustomWord => {
+            let w = st.new_word_draft.trim()
+            if !w.is_empty() && !st.settings.custom_words.contains(w) {
+                st.settings.custom_words.push(w)
+                st.new_word_draft = ""
+                persist(st)
+            }
+        }
+        .RemoveCustomWord { word } => {
+            st.settings.custom_words.retain { x => x != word }
+            persist(st)
+        }
+        .ToggleFillerRemoval => { st.settings.filler_removal = !st.settings.filler_removal; persist(st) },
+        .UpdateNewFiller { change } => st.new_filler_draft = change.text,
+        .AddFillerWord => {
+            let w = st.new_filler_draft.trim()
+            if !w.is_empty() && !st.settings.custom_fillers.contains(w) {
+                st.settings.custom_fillers.push(w)
+                st.new_filler_draft = ""
+                persist(st)
+            }
+        }
+        .RemoveFillerWord { word } => {
+            st.settings.custom_fillers.retain { x => x != word }
+            persist(st)
+        }
+        .SetChineseScript { ix } => {
+            st.settings.chinese_script = match ix {
+                0u64 => .AsTranscribed,
+                1u64 => .Simplified,
+                2u64 => .TraditionalTw,
+                _ => .TraditionalHk,
+            }
+            persist(st)
+        }
+
+        .TogglePostProcess => { st.settings.post_process_enabled = !st.settings.post_process_enabled; persist(st) },
+        .SelectProvider { id } => {
+            st.settings.post_process_provider_id = id
+            st.llm_models.clear()
+            persist(st)
+        }
+        .UpdateApiKey { change } => {
+            st.settings.post_process_api_keys.insert(st.settings.post_process_provider_id.clone(), change.text)
+            persist(st)
+        }
+        .UpdateModelName { change } => {
+            st.settings.post_process_models.insert(st.settings.post_process_provider_id.clone(), change.text)
+            persist(st)
+        }
+        .SelectLlmModel { model } => {
+            st.settings.post_process_models.insert(st.settings.post_process_provider_id.clone(), model)
+            persist(st)
+        }
+        .FetchLlmModels => {
+            let provs = vox.types.default_providers()
+            let prov = provs[0].clone()
+            for p in provs { if p.id == st.settings.post_process_provider_id { prov = p.clone() } }
+            let key = st.settings.post_process_api_keys.lookup(prov.id) ?? ""
+            st.llm_models = vox.llm.fetch_models(prov, key) catch {
+                _ => {
+                    vox.engine.push_log(mut st, "WARN", "Fetch LLM models failed")
+                    []
+                }
+            }
+        }
+        .SelectPrompt { id } => { st.settings.post_process_prompt_id = id; persist(st) },
+        .UpdatePromptBody { change } => {
+            for i in 0..st.settings.post_process_prompts.len() {
+                if st.settings.post_process_prompts[i].id == st.settings.post_process_prompt_id {
+                    st.settings.post_process_prompts[i].body = change.text
+                    break
+                }
+            }
+            persist(st)
+        }
+        .UpdateNewPrompt { change } => st.new_prompt_draft = change.text,
+        .AddPrompt => {
+            let nm = st.new_prompt_draft.trim()
+            if !nm.is_empty() {
+                let pid = "custom_${st.settings.post_process_prompts.len()}"
+                st.settings.post_process_prompts.push(vox.types.LlmPrompt {
+                    id: pid.clone(),
+                    name: nm,
+                    body: "Clean up this transcript clearly.\n\n$${output}",
+                })
+                st.settings.post_process_prompt_id = pid
+                st.new_prompt_draft = ""
+                persist(st)
+            }
+        }
+        .UpdateTestSample { change } => st.llm_test_sample = change.text,
+        .RunTestCleanup => {
+            let (out, _) = vox.engine.run_ai_cleanup(mut st, st.llm_test_sample)
+            st.llm_test_output = if out.is_empty() { "(Check provider model & API key)" } else { out }
+        }
+
+        .UpdateShortcutTranscribe { change } => {
+            st.settings.shortcut_transcribe = change.text
+            vox.engine.sync_shortcuts_to_hook(st)
+            persist(st)
+        }
+        .UpdateShortcutPostProcess { change } => {
+            st.settings.shortcut_post_process = change.text
+            vox.engine.sync_shortcuts_to_hook(st)
+            persist(st)
+        }
+        .UpdateShortcutCancel { change } => {
+            st.settings.shortcut_cancel = change.text
+            vox.engine.sync_shortcuts_to_hook(st)
+            persist(st)
+        }
+        .SetChannelMode { ch } => { st.settings.channel_mode = ch; persist(st) },
+        .SetHistoryLimit { lim } => { st.settings.history_limit = lim; persist(st) },
+        .SetPasteMethod { ix } => {
+            st.settings.paste_method = match ix {
+                0u64 => .CtrlV,
+                1u64 => .Direct,
+                2u64 => .ShiftInsert,
+                3u64 => .CtrlShiftV,
+                4u64 => .None,
+                _ => .ExternalScript,
+            }
+            persist(st)
+        }
+        .ToggleKeepClipboard => { st.settings.keep_clipboard = !st.settings.keep_clipboard; persist(st) },
+        .ToggleTrailingSpace => { st.settings.append_trailing_space = !st.settings.append_trailing_space; persist(st) },
+        .ToggleAutoSubmit => { st.settings.auto_submit = !st.settings.auto_submit; persist(st) },
+        .ToggleReliablePaste => { st.settings.reliable_paste = !st.settings.reliable_paste; persist(st) },
+        .SetOverlayStyle { ix } => {
+            st.settings.overlay_style = match ix { 0u64 => .LiveCaption, 1u64 => .Compact, _ => .Hidden }
+            persist(st)
+        }
+        .SetOverlayPos { ix } => {
+            st.settings.overlay_pos = if ix == 0u64 { .Bottom } else { .Top }
+            persist(st)
+        }
+        .ToggleAlwaysOnMic => { st.settings.always_on_mic = !st.settings.always_on_mic; persist(st) },
+        .ToggleAudioFeedback => { st.settings.audio_feedback = !st.settings.audio_feedback; persist(st) },
+        .SetSoundTheme { ix } => {
+            st.settings.sound_theme = match ix { 0u64 => .Marimba, 1u64 => .Pop, _ => .Custom }
+            persist(st)
+        }
+        .TestChime => vox.engine.play_chime(st, true),
+        .ToggleMuteWhileRec => { st.settings.mute_while_recording = !st.settings.mute_while_recording; persist(st) },
+        .SetThreads { n } => { st.settings.tinyasr_threads = n; persist(st) },
+        .SetBeam { b } => { st.settings.tinyasr_beam = b; persist(st) },
+        .ToggleLowCpu => { st.settings.tinyasr_low_cpu = !st.settings.tinyasr_low_cpu; persist(st) },
+        .ToggleTinyPar => { st.settings.tinypar_enabled = !st.settings.tinypar_enabled; persist(st) },
+        .ToggleVad => { st.settings.vad_enabled = !st.settings.vad_enabled; persist(st) },
+        .ToggleChunking => { st.settings.long_form_chunking = !st.settings.long_form_chunking; persist(st) },
+        .SetUnloadTimeout { ix } => {
+            st.settings.unload_timeout = match ix {
+                0u64 => .Never, 1u64 => .Immediately, 2u64 => .Min2, 3u64 => .Min5, _ => .Min15,
+            }
+            persist(st)
+        }
+        .SetRetention { ix } => {
+            st.settings.retention_period = match ix {
+                0u64 => .PreserveLimit, 1u64 => .Days3, 2u64 => .Weeks2, 3u64 => .Months3, _ => .Never,
+            }
+            persist(st)
+        }
+        .ToggleAutostart => {
+            st.settings.autostart_enabled = !st.settings.autostart_enabled
+            let exe = std.os.args().get_cloned(0) ?? ""
+            provide { std.mem.Arena } {
+                let cexe = std.ffi.CStr.from_str(exe) ?? c""
+                let _ = vox.ffi.WinBridge.set_autostart(if st.settings.autostart_enabled { 1i32 } else { 0i32 }, cexe)
+            }
+            persist(st)
+        }
+        .ToggleStartHidden => { st.settings.start_hidden = !st.settings.start_hidden; persist(st) },
+        .ToggleTrayIcon => {
+            st.settings.show_tray_icon = !st.settings.show_tray_icon
+            vox.ffi.WinBridge.tray_set_state(0i32, if st.settings.show_tray_icon { 1i32 } else { 0i32 })
+            persist(st)
+        }
+        .ToggleDebugMode => { st.settings.debug_mode = !st.settings.debug_mode; persist(st) },
+        .OpenFolder { path } => {
+            provide { std.mem.Arena } {
+                let cp = std.ffi.CStr.from_str(path) ?? c""
+                let _ = vox.ffi.WinBridge.open_folder(cp)
+            }
+        }
+        .DismissNotice { id } => vox.engine.clear_notice(mut st, id),
+        .ResetDefaults => {
+            let def = vox.types.default_settings()
+            def.onboarding_done = st.settings.onboarding_done
+            st.settings = def
+            vox.engine.sync_shortcuts_to_hook(st)
+            persist(st)
+        }
+        .ShowMainWindow => st.show_window = true,
+        .QuitApp => { st.should_quit = true; cmds.quit() },
+    }
+}
+
+priv fn download_pack_and_assets(mut st: vox.engine.AppState, pack_id: str) needs { http.Client, std.sys.Fs, vox.ffi.WinBridge } {
+    for asset in vox.catalog.shared_assets() {
+        if !vox.storage.is_shared_asset_installed(st.paths, asset) {
+            let dest = vox.storage.shared_asset_path(st.paths, asset)
+            let _ = vox.storage.download_and_gunzip(asset.url, dest) catch {
+                _ => vox.engine.push_log(mut st, "WARN", "Asset ${asset.id} download error")
+            }
+        }
+    }
+    let url = vox.catalog.pack_download_url(pack_id)
+    let dest = vox.storage.model_file_path(st.paths, pack_id)
+    st.status_msg = "Downloading $pack_id..."
+    let ok = try {
+        vox.storage.download_and_gunzip(url, dest)?
+        true
+    } catch {
+        _ => {
+            vox.engine.push_log(mut st, "ERROR", "Pack download failed")
+            vox.engine.raise_notice(mut st, "dl_fail", "Download Failed", "Could not download $pack_id.")
+            false
+        }
+    }
+    vox.engine.refresh_installed(mut st)
+    if ok {
+        vox.engine.clear_notice(mut st, "model_missing")
+        vox.engine.clear_notice(mut st, "dl_fail")
+        st.status_msg = "Ready ($pack_id installed)"
+        vox.engine.push_log(mut st, "INFO", "Installed TinyASR pack '$pack_id'")
+    }
+}
+
+pub fn main() -> u8 {
+    provide {
+        http.Client.Host,
+        tls.Unaudited,
+        vox.ffi.WinBridge,
+        ui.WindowHost,
+    } {
+        let args = cli.parse<CliArgs>(std.os.args()) catch { u => return cli.report(u) }
+        let paths = vox.storage.resolve_paths()
+        let _ = vox.assets.ensure_sound_files(paths.sounds_dir) catch { _ => () }
+        let _ = vox.storage.init_history_db(paths) catch { _ => () }
+        let settings = vox.storage.load_settings(paths)
+        if args.debug { settings.debug_mode = true }
+
+        let st = vox.engine.new_state(move paths, settings, args.start_hidden)
+        st.history = vox.storage.list_history(st.paths) catch { _ => [] }
+        vox.engine.refresh_devices(mut st)
+        vox.engine.refresh_installed(mut st)
+
+        if (handle_cli(args, st.paths, mut st) catch { _ => .Some(1u8) }) is .Some(code) {
+            return code
+        }
+
+        let _ = vox.ffi.WinBridge.kbd_init()
+        if !args.no_tray {
+            let _ = vox.ffi.WinBridge.tray_init(if st.settings.show_tray_icon { 1i32 } else { 0i32 })
+        }
+        vox.engine.sync_shortcuts_to_hook(st)
+
+        if args.toggle_transcription || args.toggle_post_process {
+            vox.engine.start_recording(mut st, args.toggle_post_process)
+        }
+
+        let runner = ui.app.Runner.open<vox.ui_views.WinId, vox.ui_views.Msg>()
+        defer runner.close()
+        defer {
+            vox.engine.unload_engine(mut st)
+            vox.ffi.WinBridge.mic_close()
+            vox.ffi.WinBridge.tray_shutdown()
+        }
+
+        while runner.next(
+            mut st,
+            { s, mut sh =>
+                let theme = vox.ui_views.app_theme(s)
+                sh.window_with(.Main, "Vox — TinyASR Studio", ui.app.WindowSpec {
+                    kind: .Standard {
+                        initial_size: ui.Size.new(980.0, 680.0),
+                        min: .Some(ui.Size.new(740.0, 520.0)),
+                        close: if s.settings.show_tray_icon { .Hide } else { .Close },
+                        visible: s.show_window,
+                    },
+                    theme,
+                })
+                let show_hud = !(s.settings.overlay_style is .Hidden) && !(s.phase is .Idle)
+                let hud_h: f32 = if s.settings.overlay_style is .LiveCaption && s.phase is .Recording { 92.0 } else { 44.0 }
+                sh.window_with(.Overlay, "Vox HUD", ui.app.WindowSpec {
+                    kind: .OverlayHud {
+                        size: ui.Size.new(380.0, hud_h),
+                        ignores_mouse: true,
+                        visible: show_hud,
+                    },
+                    theme: .Dark,
+                })
+                sh.every("poll_hw", std.time.millis(32), .PollHw)
+                sh.on_quit(.QuitApp)
+            },
+            { w, s, mut v => vox.ui_views.draw_window(w, s, mut v) },
+            { mut s, move m, mut cmds => handle_msg(mut s, move m, mut cmds) },
+        ) {
+            if st.should_quit { break }
+        }
+
+        0u8
+    }
+}

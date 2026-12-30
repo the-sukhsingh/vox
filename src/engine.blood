@@ -1,0 +1,662 @@
+namespace vox.engine
+
+
+@derive(Copy, Eq, Show)
+pub enum DictationPhase {
+    Idle
+    Recording
+    Transcribing
+    PostProcessing
+}
+
+pub struct AppState {
+    pub paths: vox.storage.AppPaths
+    pub settings: vox.types.AppSettings
+    pub active_tab: vox.types.StudioTab = .Studio
+    pub phase: DictationPhase = .Idle
+    pub status_msg: str = "Ready"
+
+    pub engine_handle: u64 = 0u64
+    pub loaded_model_id: str = ""
+    pub loaded_threads: u32 = 0u32
+    pub loaded_tinypar: bool = false
+    pub lid_handle: u64 = 0u64
+    pub engine_last_used_s: i64 = 0i64
+
+    pub session_handle: u64 = 0u64
+    pub session_post_process: bool = false
+    pub session_lang: str = "en"
+    pub pending_lid_pcm: Vec<f32> = []
+    pub recorded_pcm: Vec<f32> = []
+
+    pub live_committed: str = ""
+    pub live_open: str = ""
+    pub live_tail: str = ""
+    pub scratchpad_text: str = ""
+    pub last_raw_text: str = ""
+    pub bars16: [f32; 16] = [0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08]
+
+    pub history: Vec<vox.types.HistoryEntry> = []
+    pub history_search: str = ""
+    pub model_search: str = ""
+    pub model_filter: u64 = 0u64 // 0=All, 1=Recommended, 2=Installed
+
+    pub input_devices: Vec<str> = []
+    pub output_devices: Vec<str> = []
+    pub notices: Vec<vox.types.NoticeItem> = []
+    pub logs: Vec<vox.types.LogLine> = []
+    pub diag_events: Vec<str> = []
+
+    pub open_dropdown: str = ""
+    pub new_word_draft: str = ""
+    pub new_filler_draft: str = ""
+    pub new_prompt_draft: str = ""
+    pub file_path_draft: str = ""
+    pub llm_models: Vec<str> = []
+    pub llm_test_sample: str = "um hello everyone i wanted to test tinyasr cleanup"
+    pub llm_test_output: str = ""
+
+    pub installed_packs: Vec<str> = []
+    pub installed_assets: Vec<str> = []
+    pub available_langs: Vec<str> = ["en"]
+    pub show_window: bool = true
+    pub onboarding_langs: Vec<str> = ["en"]
+    pub should_quit: bool = false
+}
+
+pub fn new_state(move paths: vox.storage.AppPaths, settings: vox.types.AppSettings, start_hidden: bool) -> AppState {
+    let st = AppState {
+        paths,
+        settings: settings.clone(),
+        show_window: !start_hidden && !settings.start_hidden,
+        onboarding_langs: if settings.spoken_languages.is_empty() { ["en"] } else { settings.spoken_languages.clone() },
+    }
+    st
+}
+
+pub fn refresh_installed(mut st: AppState) needs { std.sys.Fs, vox.ffi.WinBridge } {
+    st.installed_packs.clear()
+    for p in vox.catalog.all_packs() {
+        if vox.storage.is_model_installed(st.paths, p.id) { st.installed_packs.push(p.id.clone()) }
+    }
+    st.installed_assets.clear()
+    for a in vox.catalog.shared_assets() {
+        if vox.storage.is_shared_asset_installed(st.paths, a) { st.installed_assets.push(a.id.clone()) }
+    }
+    st.available_langs = engine_languages(st)
+}
+
+pub fn push_log(mut st: AppState, level: str, msg: str) {
+    let line = vox.types.LogLine { ts: "live", level: level.clone(), msg: msg.clone() }
+    st.logs.insert(0, line) catch { _ => () }
+    if st.logs.len() > 200 {
+        let _ = st.logs.pop() catch { _ => vox.types.LogLine { ts: "", level: "", msg: "" } }
+    }
+}
+
+pub fn raise_notice(mut st: AppState, code: str, title: str, detail: str) {
+    st.notices.retain { n => n.code != code }
+    st.notices.insert(0, vox.types.NoticeItem { id: code.clone(), code: code.clone(), title: title.clone(), detail: detail.clone() }) catch { _ => () }
+}
+
+pub fn clear_notice(mut st: AppState, code: str) {
+    st.notices.retain { n => n.code != code }
+}
+
+pub fn refresh_devices(mut st: AppState) needs { vox.ffi.WinBridge } {
+    st.input_devices.clear()
+    st.output_devices.clear()
+    let nin = vox.ffi.WinBridge.audio_input_count()
+    for i in 0..nin {
+        let buf: Vec<u8> = Vec.filled(256, 0u8)
+        let n = vox.ffi.WinBridge.audio_input_name(i, mut buf.slice_mut(0, buf.len()))
+        if n > 0 { st.input_devices.push(vox.ffi.buf_to_str(buf.view_of(), n)) }
+    }
+    let nout = vox.ffi.WinBridge.audio_output_count()
+    for i in 0..nout {
+        let buf: Vec<u8> = Vec.filled(256, 0u8)
+        let n = vox.ffi.WinBridge.audio_output_name(i, mut buf.slice_mut(0, buf.len()))
+        if n > 0 { st.output_devices.push(vox.ffi.buf_to_str(buf.view_of(), n)) }
+    }
+}
+
+pub fn sync_shortcuts_to_hook(st: AppState) needs { vox.ffi.WinBridge } {
+    let act: i32 = match st.settings.activation_mode {
+        .Toggle => 0i32,
+        .PushToTalk => 1i32,
+        .HoldOrToggle => 2i32,
+    }
+    let en: i32 = if st.settings.keyboard_enabled { 1i32 } else { 0i32 }
+    provide { std.mem.Arena } {
+        let t = std.ffi.CStr.from_str(st.settings.shortcut_transcribe) ?? c"Ctrl+Space"
+        let pp = std.ffi.CStr.from_str(st.settings.shortcut_post_process) ?? c"Ctrl+Shift+Space"
+        let ca = std.ffi.CStr.from_str(st.settings.shortcut_cancel) ?? c"Escape"
+        vox.ffi.WinBridge.kbd_set_bindings(t, pp, ca, act, st.settings.hold_threshold_ms, en)
+    }
+}
+
+pub fn play_chime(st: AppState, start: bool) needs { vox.ffi.WinBridge } {
+    if !st.settings.audio_feedback { return }
+    let prefix = match st.settings.sound_theme {
+        .Marimba => "marimba",
+        .Pop => "pop",
+        .Custom => "custom",
+    }
+    let suffix = if start { "start.wav" } else { "stop.wav" }
+    let path = std.path.join(st.paths.sounds_dir, "${prefix}_$suffix")
+    provide { std.mem.Arena } {
+        let cpath = std.ffi.CStr.from_str(path) catch { _ => c"" }
+        if !path.is_empty() {
+            let _ = vox.ffi.WinBridge.play_wav(cpath, st.settings.audio_volume)
+        }
+    }
+}
+
+pub fn unload_engine(mut st: AppState) needs { vox.ffi.WinBridge } {
+    if st.session_handle != 0u64 {
+        vox.ffi.WinBridge.session_free(st.session_handle)
+        st.session_handle = 0u64
+    }
+    if st.engine_handle != 0u64 {
+        vox.ffi.WinBridge.engine_free(st.engine_handle)
+        st.engine_handle = 0u64
+        st.loaded_model_id = ""
+    }
+    if st.lid_handle != 0u64 {
+        vox.ffi.WinBridge.lid_free(st.lid_handle)
+        st.lid_handle = 0u64
+    }
+    push_log(mut st, "INFO", "Unloaded TinyASR model from memory")
+}
+
+pub fn ensure_engine_loaded(mut st: AppState, model_override: Option<str>) -> bool needs { std.sys.Clock, std.sys.Fs, vox.ffi.WinBridge } {
+    let model_id = model_override ?? st.settings.selected_model.clone()
+    let asr_path = vox.storage.model_file_path(st.paths, model_id)
+    let vad_path = std.path.join(st.paths.models_dir, "silero_vad.onnx")
+    let lid_path = std.path.join(st.paths.models_dir, "tinylid.bin")
+    let para_path = if st.settings.tinypar_enabled {
+        let p = std.path.join(st.paths.models_dir, "tinypar.tpar")
+        if (std.sys.Fs.exists(p) catch { _ => false }) { p } else { "" }
+    } else { "" }
+
+    if !(std.sys.Fs.exists(asr_path) catch { _ => false }) || !(std.sys.Fs.exists(vad_path) catch { _ => false }) {
+        raise_notice(mut st, "model_missing", "TinyASR Model Missing", "Download '$model_id' and Silero VAD in Models & AI.")
+        st.status_msg = "Model '$model_id' not installed"
+        return false
+    }
+
+    if st.engine_handle != 0u64
+        && st.loaded_model_id == model_id
+        && st.loaded_threads == st.settings.tinyasr_threads
+        && st.loaded_tinypar == st.settings.tinypar_enabled
+    {
+        st.engine_last_used_s = std.sys.Clock.wall().ns / 1_000_000_000
+        return true
+    }
+
+    unload_engine(mut st)
+
+    let err_buf: Vec<u8> = Vec.filled(512, 0u8)
+    let h: u64 = provide { std.mem.Arena } {
+        let casr = std.ffi.CStr.from_str(asr_path) ?? c""
+        let cvad = std.ffi.CStr.from_str(vad_path) ?? c""
+        let cpara = std.ffi.CStr.from_str(para_path) ?? c""
+        vox.ffi.WinBridge.engine_load(casr, cvad, cpara, st.settings.tinyasr_threads, mut err_buf.slice_mut(0, err_buf.len()))
+    }
+    if h == 0u64 {
+        let msg = vox.ffi.buf_to_str(err_buf.view_of(), 512)
+        push_log(mut st, "ERROR", "Engine load failed: $msg")
+        st.status_msg = "Load failed"
+        return false
+    }
+
+    st.engine_handle = h
+    st.loaded_model_id = model_id.clone()
+    st.loaded_threads = st.settings.tinyasr_threads
+    st.loaded_tinypar = st.settings.tinypar_enabled
+    st.engine_last_used_s = std.sys.Clock.wall().ns / 1_000_000_000
+
+    if (std.sys.Fs.exists(lid_path) catch { _ => false }) {
+        provide { std.mem.Arena } {
+            let clid = std.ffi.CStr.from_str(lid_path) ?? c""
+            let cvad = std.ffi.CStr.from_str(vad_path) ?? c""
+            st.lid_handle = vox.ffi.WinBridge.lid_load(clid, cvad, st.settings.tinyasr_threads)
+        }
+    }
+
+    clear_notice(mut st, "model_missing")
+    push_log(mut st, "INFO", "Loaded TinyASR pack '$model_id'")
+    true
+}
+
+pub fn engine_languages(st: AppState) -> Vec<str> needs { vox.ffi.WinBridge } {
+    let out: Vec<str> = []
+    if st.engine_handle == 0u64 {
+        if vox.catalog.find_pack(st.settings.selected_model) is .Some(p) {
+            return p.languages
+        }
+        return ["en"]
+    }
+    let cnt = vox.ffi.WinBridge.engine_lang_count(st.engine_handle)
+    for i in 0..cnt {
+        let buf: Vec<u8> = Vec.filled(64, 0u8)
+        let n = vox.ffi.WinBridge.engine_lang(st.engine_handle, i, mut buf.slice_mut(0, buf.len()))
+        if n > 0 { out.push(vox.ffi.buf_to_str(buf.view_of(), n)) }
+    }
+    out
+}
+
+pub fn resolve_language(st: AppState, sample_pcm: [f32]) -> str needs { vox.ffi.WinBridge } {
+    let langs = engine_languages(st)
+    if langs.is_empty() { return "en" }
+    if langs.len() == 1 { return langs[0].clone() }
+    if st.settings.selected_language != "auto" && !st.settings.selected_language.is_empty() {
+        for l in langs {
+            if std.text.eq_ignore_ascii_case(l, st.settings.selected_language) { return l.clone() }
+        }
+    }
+    let candidates = std.text.join(langs, ",")
+    if st.lid_handle != 0u64 && sample_pcm.len() >= 4000 {
+        let max_samps = (st.settings.tinylid_window_secs.to_u64() * 16000u64)
+        let take = if sample_pcm.len() < max_samps { sample_pcm.len() } else { max_samps }
+        let out_buf: Vec<u8> = Vec.filled(64, 0u8)
+        let prob: f32 = 0.0
+        let rc = provide { std.mem.Arena } {
+            let cc = std.ffi.CStr.from_str(candidates) ?? c"en"
+            vox.ffi.WinBridge.lid_detect(st.lid_handle, sample_pcm[0..take], cc, mut out_buf.slice_mut(0, out_buf.len()), mut prob)
+        }
+        if rc == 1 {
+            let detected = vox.ffi.buf_to_str(out_buf.view_of(), 64).trim()
+            if !detected.is_empty() { return detected }
+        }
+    }
+    langs[0].clone()
+}
+
+pub fn start_recording(mut st: AppState, post_process: bool) needs { std.sys.Clock, std.sys.Fs, vox.ffi.WinBridge } {
+    if !(st.phase is .Idle) { return }
+    if !ensure_engine_loaded(mut st, .None) { return }
+
+    st.phase = .Recording
+    st.session_post_process = post_process || st.settings.post_process_enabled
+    st.live_committed = ""
+    st.live_open = ""
+    st.live_tail = ""
+    st.pending_lid_pcm.clear()
+    st.recorded_pcm.clear()
+    st.status_msg = "Listening..."
+
+    play_chime(st, true)
+    vox.ffi.WinBridge.tray_set_state(1i32, if st.settings.show_tray_icon { 1i32 } else { 0i32 })
+    if st.settings.mute_while_recording { vox.ffi.WinBridge.system_mute_push(1i32) }
+    let mic_rc = vox.ffi.WinBridge.mic_start(
+        st.settings.input_device_index,
+        st.settings.channel_mode,
+        if st.settings.always_on_mic { 1i32 } else { 0i32 },
+    )
+    if mic_rc < 0 && st.settings.fallback_device_index != st.settings.input_device_index {
+        let fb_rc = vox.ffi.WinBridge.mic_start(
+            st.settings.fallback_device_index,
+            st.settings.channel_mode,
+            if st.settings.always_on_mic { 1i32 } else { 0i32 },
+        )
+        if fb_rc == 0 {
+            push_log(mut st, "WARN", "Primary mic failed; using fallback mic")
+        }
+    }
+
+    let langs = engine_languages(st)
+    let known_lang: Option<str> = if langs.len() == 1 {
+        .Some(langs[0].clone())
+    } else if st.settings.selected_language != "auto" {
+        .Some(st.settings.selected_language.clone())
+    } else {
+        .None
+    }
+
+    if known_lang is .Some(lang) {
+        start_tinyasr_session(mut st, lang)
+    }
+    push_log(mut st, "INFO", "Started recording (post_process=${st.session_post_process})")
+}
+
+priv fn start_tinyasr_session(mut st: AppState, lang: str) needs { vox.ffi.WinBridge } {
+    let hotwords = std.text.join(st.settings.custom_words, ", ")
+    let err_buf: Vec<u8> = Vec.filled(512, 0u8)
+    let sh: u64 = provide { std.mem.Arena } {
+        let clang = std.ffi.CStr.from_str(lang) ?? c"en"
+        let chot = std.ffi.CStr.from_str(hotwords) ?? c""
+        vox.ffi.WinBridge.session_start(
+            st.engine_handle,
+            clang,
+            st.settings.tinyasr_beam,
+            if st.settings.tinyasr_low_cpu { 1i32 } else { 0i32 },
+            chot,
+            mut err_buf.slice_mut(0, err_buf.len()),
+        )
+    }
+    if sh != 0u64 {
+        st.session_handle = sh
+        st.session_lang = lang.clone()
+    } else {
+        let err = vox.ffi.buf_to_str(err_buf.view_of(), 512)
+        push_log(mut st, "WARN", "Session init warning: $err")
+    }
+}
+
+pub fn poll_recording_tick(mut st: AppState) needs { vox.ffi.WinBridge } {
+    if !(st.phase is .Recording) { return }
+    let pcm_buf: Vec<f32> = Vec.filled(8192, 0.0)
+    let bars_buf: Vec<f32> = Vec.filled(16, 0.08)
+    let n = vox.ffi.WinBridge.mic_poll(mut pcm_buf.slice_mut(0, pcm_buf.len()), mut bars_buf.slice_mut(0, bars_buf.len()))
+    for b in 0..16u64 { st.bars16[b] = bars_buf[b] }
+    if n <= 0 { return }
+
+    let cnt = n.to_u64()
+    for i in 0..cnt { st.recorded_pcm.push(pcm_buf[i]) }
+
+    if st.session_handle == 0u64 {
+        for i in 0..cnt { st.pending_lid_pcm.push(pcm_buf[i]) }
+        if st.pending_lid_pcm.len() >= 25600 {
+            let lang = resolve_language(st, st.pending_lid_pcm.view_of())
+            start_tinyasr_session(mut st, lang)
+            if st.session_handle != 0u64 {
+                push_pcm_to_session(mut st, st.pending_lid_pcm.view_of())
+            }
+            st.pending_lid_pcm.clear()
+        }
+    } else {
+        push_pcm_to_session(mut st, pcm_buf[0..cnt])
+    }
+}
+
+priv fn push_pcm_to_session(mut st: AppState, pcm: [f32]) needs { vox.ffi.WinBridge } {
+    if st.session_handle == 0u64 || pcm.len() == 0 { return }
+    let json_buf: Vec<u8> = Vec.filled(32768, 0u8)
+    let jlen = vox.ffi.WinBridge.session_push(st.session_handle, pcm, mut json_buf.slice_mut(0, json_buf.len()))
+    if jlen > 0 {
+        let jstr = vox.ffi.buf_to_str(json_buf.view_of(), jlen)
+        apply_session_json(mut st, jstr)
+    }
+}
+
+priv fn apply_session_json(mut st: AppState, jstr: str) {
+    let (delta, rep, open_s, tail_s) = vox.text_pipe.parse_session_events(jstr)
+    if rep is .Some(full) {
+        st.live_committed = full
+        st.live_open = ""
+        st.live_tail = ""
+    } else {
+        if !delta.is_empty() {
+            if !st.live_committed.is_empty() && !st.live_committed.ends_with("\n") && !delta.starts_with("\n") {
+                st.live_committed.push(" ")
+            }
+            st.live_committed.push(delta)
+        }
+        st.live_open = open_s
+        st.live_tail = tail_s
+    }
+}
+
+pub fn stop_and_deliver(mut st: AppState) needs { http.Client, std.sys.Clock, std.sys.Fs, std.sys.Random, vox.ffi.WinBridge } {
+    if !(st.phase is .Recording) { return }
+    st.phase = .Transcribing
+    st.status_msg = "Finalizing..."
+
+    play_chime(st, false)
+    vox.ffi.WinBridge.system_mute_pop()
+    vox.ffi.WinBridge.tray_set_state(2i32, if st.settings.show_tray_icon { 1i32 } else { 0i32 })
+    let peak = vox.ffi.WinBridge.mic_stop(if st.settings.always_on_mic { 1i32 } else { 0i32 })
+
+    // Drain any final frames captured right before stop
+    let tail_buf: Vec<f32> = Vec.filled(8192, 0.0)
+    let dummy_bars: Vec<f32> = Vec.filled(16, 0.0)
+    let tail_n = vox.ffi.WinBridge.mic_poll(mut tail_buf.slice_mut(0, tail_buf.len()), mut dummy_bars.slice_mut(0, dummy_bars.len()))
+    if tail_n > 0 {
+        for i in 0..tail_n.to_u64() { st.recorded_pcm.push(tail_buf[i]) }
+    }
+
+    if peak < 0.00002 || st.recorded_pcm.len() < 800 {
+        if st.session_handle != 0u64 {
+            vox.ffi.WinBridge.session_free(st.session_handle)
+            st.session_handle = 0u64
+        }
+        if peak < 0.00002 && st.recorded_pcm.len() >= 800 {
+            raise_notice(mut st, "mic_silent", "Microphone Silent", "Selected microphone sent digital silence.")
+        }
+        finish_idle(mut st, "No speech detected")
+        return
+    }
+
+    if st.session_handle == 0u64 && st.pending_lid_pcm.len() > 0 {
+        let lang = resolve_language(st, st.pending_lid_pcm.view_of())
+        start_tinyasr_session(mut st, lang)
+        if st.session_handle != 0u64 {
+            push_pcm_to_session(mut st, st.pending_lid_pcm.view_of())
+        }
+        st.pending_lid_pcm.clear()
+    }
+
+    if st.session_handle != 0u64 {
+        if tail_n > 0 { push_pcm_to_session(mut st, tail_buf[0..tail_n.to_u64()]) }
+        let fin_buf: Vec<u8> = Vec.filled(65536, 0u8)
+        let flen = vox.ffi.WinBridge.session_finish(st.session_handle, mut fin_buf.slice_mut(0, fin_buf.len()))
+        if flen > 0 {
+            apply_session_json(mut st, vox.ffi.buf_to_str(fin_buf.view_of(), flen))
+        }
+        vox.ffi.WinBridge.session_free(st.session_handle)
+        st.session_handle = 0u64
+    }
+
+    let raw = st.live_committed.trim()
+    let cleaned = vox.text_pipe.convert_chinese_script(
+        vox.text_pipe.apply_pipeline(
+            raw,
+            st.settings.custom_words.view_of(),
+            st.settings.word_correction_threshold,
+            st.settings.filler_removal,
+            st.settings.custom_fillers.view_of(),
+            false,
+        ),
+        st.settings.chinese_script,
+    )
+    if cleaned.is_empty() {
+        finish_idle(mut st, "No speech transcribed")
+        return
+    }
+
+    st.last_raw_text = cleaned.clone()
+    let final_text = cleaned.clone()
+    let ai_cleaned = ""
+    let used_prompt = ""
+
+    if st.session_post_process {
+        st.phase = .PostProcessing
+        st.status_msg = "AI Cleanup..."
+        let (out_ai, pname) = run_ai_cleanup(mut st, cleaned)
+        if !out_ai.is_empty() {
+            final_text = out_ai.clone()
+            ai_cleaned = out_ai
+            used_prompt = pname
+        }
+    }
+
+    if st.settings.append_trailing_space && !final_text.ends_with(" ") {
+        final_text.push(" ")
+    }
+
+    st.scratchpad_text = final_text.clone()
+    deliver_text(st.settings, final_text)
+
+    let entry_res = try {
+        Option.Some(vox.storage.insert_history(
+            st.paths,
+            st.settings,
+            st.recorded_pcm.view_of(),
+            cleaned,
+            ai_cleaned,
+            used_prompt,
+            st.session_lang,
+            st.loaded_model_id,
+        )?)
+    } catch {
+        _ => {
+            push_log(mut st, "WARN", "History DB/WAV save warning")
+            .None
+        }
+    }
+    let _ = entry_res
+    st.history = vox.storage.list_history(st.paths) catch { _ => st.history.clone() }
+
+    if st.settings.unload_timeout is .Immediately {
+        unload_engine(mut st)
+    }
+
+    finish_idle(mut st, "Transcribed (${st.session_lang})")
+}
+
+pub fn cancel_recording(mut st: AppState) needs { vox.ffi.WinBridge } {
+    if st.phase is .Idle { return }
+    vox.ffi.WinBridge.system_mute_pop()
+    let _ = vox.ffi.WinBridge.mic_stop(if st.settings.always_on_mic { 1i32 } else { 0i32 })
+    if st.session_handle != 0u64 { vox.ffi.WinBridge.session_free(st.session_handle) }
+    st.session_handle = 0u64
+    finish_idle(mut st, "Cancelled")
+}
+
+priv fn finish_idle(mut st: AppState, status: str) needs { vox.ffi.WinBridge } {
+    st.phase = .Idle
+    st.status_msg = status.clone()
+    st.live_open = ""
+    st.live_tail = ""
+    for i in 0..16u64 { st.bars16[i] = 0.08 }
+    vox.ffi.WinBridge.tray_set_state(0i32, if st.settings.show_tray_icon { 1i32 } else { 0i32 })
+}
+
+pub fn run_ai_cleanup(mut st: AppState, input_text: str) -> (str, str) needs { http.Client } {
+    let providers = vox.types.default_providers()
+    let prov = providers[0].clone()
+    for p in providers {
+        if p.id == st.settings.post_process_provider_id { prov = p.clone() }
+    }
+    let model = st.settings.post_process_models.lookup(prov.id) ?? ""
+    if model.trim().is_empty() { return ("", "") }
+    let api_key = st.settings.post_process_api_keys.lookup(prov.id) ?? ""
+    let prompt_body = ""
+    let prompt_name = ""
+    for pr in st.settings.post_process_prompts {
+        if pr.id == st.settings.post_process_prompt_id {
+            prompt_body = pr.body.clone()
+            prompt_name = pr.name.clone()
+        }
+    }
+    if prompt_body.is_empty() { return ("", "") }
+    let res = vox.llm.post_process(prov, api_key, model, prompt_body, input_text) catch {
+        _ => {
+            push_log(mut st, "WARN", "AI cleanup failed")
+            raise_notice(mut st, "ai_fail", "AI Cleanup Failed", "Using raw transcript.")
+            return ("", "")
+        }
+    }
+    (res, prompt_name)
+}
+
+pub fn deliver_text(settings: vox.types.AppSettings, text: str) needs { vox.ffi.WinBridge } {
+    if text.is_empty() { return }
+    if settings.paste_method is .ExternalScript {
+        provide { std.mem.Arena } {
+            let sp = std.ffi.CStr.from_str(settings.external_script_path) ?? c""
+            let tx = std.ffi.CStr.from_str(text) ?? c""
+            let _ = vox.ffi.WinBridge.run_shell_cmd(sp, tx)
+        }
+        return
+    }
+    let method_i: i32 = match settings.paste_method {
+        .CtrlV => 0i32,
+        .Direct => 1i32,
+        .None => 2i32,
+        .ShiftInsert => 3i32,
+        .CtrlShiftV => 4i32,
+        .ExternalScript => 2i32,
+    }
+    let submit_k: i32 = match settings.auto_submit_key {
+        .Enter => 0i32,
+        .CtrlEnter => 1i32,
+    }
+    provide { std.mem.Arena } {
+        let ctext = std.ffi.CStr.from_str(text) ?? c""
+        let _ = vox.ffi.WinBridge.paste_text(
+            ctext,
+            method_i,
+            if settings.keep_clipboard { 1i32 } else { 0i32 },
+            settings.paste_delay_ms,
+            settings.paste_delay_after_ms,
+            if settings.reliable_paste { 1i32 } else { 0i32 },
+            if settings.auto_submit { 1i32 } else { 0i32 },
+            submit_k,
+        )
+    }
+}
+
+pub fn transcribe_file(mut st: AppState, file_path: str, model_override: Option<str>) -> Option<vox.types.HistoryEntry> needs { http.Client, std.sys.Clock, std.sys.Fs, std.sys.Random, vox.ffi.WinBridge } {
+    if !ensure_engine_loaded(mut st, model_override) { return .None }
+    let max_samples: u64 = 16000u64 * 600u64 // up to 10 min per batch buffer
+    let pcm_buf: Vec<f32> = Vec.filled(max_samples, 0.0)
+    let decoded_n = provide { std.mem.Arena } {
+        let cp = std.ffi.CStr.from_str(file_path) ?? c""
+        vox.ffi.WinBridge.decode_audio_file(cp, mut pcm_buf.slice_mut(0, pcm_buf.len()))
+    }
+    if decoded_n <= 0 {
+        st.status_msg = "Failed to decode audio file"
+        return .None
+    }
+    let pcm_slice = pcm_buf[0..decoded_n.to_u64()]
+    let lang = resolve_language(st, pcm_slice)
+    let hotwords = std.text.join(st.settings.custom_words, ", ")
+    let out_json: Vec<u8> = Vec.filled(262144, 0u8)
+    let err_buf: Vec<u8> = Vec.filled(512, 0u8)
+    let jlen = provide { std.mem.Arena } {
+        let clang = std.ffi.CStr.from_str(lang) ?? c"en"
+        let chot = std.ffi.CStr.from_str(hotwords) ?? c""
+        vox.ffi.WinBridge.transcribe_file_pcm(
+            st.engine_handle,
+            clang,
+            st.settings.tinyasr_beam,
+            chot,
+            pcm_slice,
+            mut out_json.slice_mut(0, out_json.len()),
+            mut err_buf.slice_mut(0, err_buf.len()),
+        )
+    }
+    if jlen <= 0 {
+        let err = vox.ffi.buf_to_str(err_buf.view_of(), 512)
+        push_log(mut st, "ERROR", "File transcription failed: $err")
+        return .None
+    }
+    let raw = vox.text_pipe.extract_text_from_file_json(vox.ffi.buf_to_str(out_json.view_of(), jlen))
+    let cleaned = vox.text_pipe.convert_chinese_script(
+        vox.text_pipe.apply_pipeline(
+            raw,
+            st.settings.custom_words.view_of(),
+            st.settings.word_correction_threshold,
+            st.settings.filler_removal,
+            st.settings.custom_fillers.view_of(),
+            false,
+        ),
+        st.settings.chinese_script,
+    )
+    let ai_cleaned = ""
+    let prompt_name = ""
+    if st.settings.post_process_enabled && !cleaned.is_empty() {
+        let (ai, pn) = run_ai_cleanup(mut st, cleaned)
+        ai_cleaned = ai
+        prompt_name = pn
+    }
+    st.scratchpad_text = if !ai_cleaned.is_empty() { ai_cleaned.clone() } else { cleaned.clone() }
+    let entry_opt = try {
+        .Some(vox.storage.insert_history(st.paths, st.settings, pcm_slice, cleaned, ai_cleaned, prompt_name, lang, st.loaded_model_id)?)
+    } catch { _ => .None }
+    st.history = vox.storage.list_history(st.paths) catch { _ => st.history.clone() }
+    st.status_msg = "Transcribed file ($lang)"
+    entry_opt
+}
