@@ -925,6 +925,41 @@ int32_t wt_paste_text(const char *text, int32_t method, int32_t keep_clipboard,
     return 0;
 }
 
+/* ---------------- App identity & icon ---------------- */
+
+#define VOX_ICON_RES_ID 1
+static HICON g_icon_big = NULL;
+static HICON g_icon_small = NULL;
+static int g_icon_applied = 0;
+
+static void vox_load_icons(void) {
+    if (g_icon_big) return;
+    HINSTANCE hi = GetModuleHandleW(NULL);
+    g_icon_big = (HICON)LoadImageW(hi, MAKEINTRESOURCEW(VOX_ICON_RES_ID), IMAGE_ICON,
+                                   GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR);
+    g_icon_small = (HICON)LoadImageW(hi, MAKEINTRESOURCEW(VOX_ICON_RES_ID), IMAGE_ICON,
+                                     GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR);
+}
+
+/* Groups the taskbar button under the Vox identity; must run before the first window is created. */
+static void vox_set_app_id(void) {
+    typedef HRESULT (WINAPI *SetAppIdFn)(PCWSTR);
+    HMODULE sh = LoadLibraryW(L"shell32.dll");
+    if (!sh) return;
+    SetAppIdFn fn = (SetAppIdFn)GetProcAddress(sh, "SetCurrentProcessExplicitAppUserModelID");
+    if (fn) fn(L"Vox.TinyASRStudio");
+}
+
+/* Applies the embedded icon to the main window once it exists (taskbar + title bar + Alt-Tab). */
+static void vox_apply_window_icon(void) {
+    if (g_icon_applied) return;
+    HWND hw = FindWindowW(NULL, L"Vox - TinyASR Studio");
+    if (!hw) return;
+    vox_load_icons();
+    if (g_icon_big) SendMessageW(hw, WM_SETICON, ICON_BIG, (LPARAM)g_icon_big);
+    if (g_icon_small) SendMessageW(hw, WM_SETICON, ICON_SMALL, (LPARAM)g_icon_small);
+    if (g_icon_big || g_icon_small) g_icon_applied = 1;
+}
 /* ---------------- System Tray, Autostart & App Paths ---------------- */
 
 #define WM_TRAY_CB (WM_APP + 42)
@@ -972,7 +1007,8 @@ int32_t wt_tray_init(int32_t visible) {
     g_nid.uID = 1;
     g_nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
     g_nid.uCallbackMessage = WM_TRAY_CB;
-    g_nid.hIcon = LoadIconW(NULL, MAKEINTRESOURCEW(32512));
+    vox_load_icons();
+    g_nid.hIcon = g_icon_small ? g_icon_small : LoadIconW(NULL, MAKEINTRESOURCEW(32512));
     wcscpy_s(g_nid.szTip, 128, L"Vox \x2014 TinyASR Studio (Ready)");
     if (visible && !g_tray_added) {
         Shell_NotifyIconW(NIM_ADD, &g_nid);
@@ -1003,6 +1039,7 @@ void wt_tray_set_state(int32_t state, int32_t visible) {
 }
 
 int32_t wt_tray_poll_event(void) {
+    vox_apply_window_icon();
     MSG msg;
     while (PeekMessageW(&msg, g_tray_hwnd, 0, 0, PM_REMOVE)) {
         TranslateMessage(&msg);
@@ -1054,7 +1091,7 @@ static HANDLE g_instance_mutex = NULL;
 static HANDLE g_show_event = NULL;
 
 void wt_focus_main_window(void) {
-    HWND hw = FindWindowW(NULL, L"Vox \x2014 TinyASR Studio");
+    HWND hw = FindWindowW(NULL, L"Vox - TinyASR Studio");
     if (hw) {
         if (IsIconic(hw)) {
             ShowWindow(hw, SW_RESTORE);
@@ -1066,6 +1103,7 @@ void wt_focus_main_window(void) {
 }
 
 int32_t wt_instance_acquire_or_signal(int32_t signal_show) {
+    vox_set_app_id();
     HANDLE ev = CreateEventW(NULL, FALSE, FALSE, L"Local\\VoxTinyASR_ShowWindowEvent");
     HANDLE mtx = CreateMutexW(NULL, FALSE, L"Local\\VoxTinyASR_SingleInstanceMutex");
     DWORD err = GetLastError();
