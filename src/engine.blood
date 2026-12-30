@@ -19,6 +19,9 @@ pub struct AppState {
     /// Live editor state per text box (caret, selection, undo), keyed by the field's view key.
     /// The str fields stay the source of truth; an editor is rebuilt when its str changes elsewhere.
     pub fields: Map<str, ui.TextField> = Map.new()
+    /// Which one-shot action just succeeded ("copy:<text>", "paste:<text>") and until when, so its button can confirm.
+    pub flash_key: str = ""
+    pub flash_until_ns: i64 = 0i64
     pub engine_handle: u64 = 0u64
     pub loaded_model_id: str = ""
     pub loaded_threads: u32 = 0u32
@@ -715,4 +718,21 @@ test "text box edits accumulate keystroke by keystroke" {
     let x = ui.FieldChange { operation: .Type, text: "x", selection: ui.doc.Selection { anchor: 0u64, caret: 0u64 } }
     let after_clear = field_edit(mut st, "t", "", x)
     assert after_clear == "x"
+}
+pub const FLASH_NS: i64 = 1_500_000_000i64
+
+/// Marks `key` as just done; its button shows a check until `expire_flash` clears it.
+pub fn flash(mut st: AppState, key: str) needs { std.sys.Clock } {
+    st.flash_key = key.clone()
+    st.flash_until_ns = std.sys.Clock.wall().ns + FLASH_NS
+}
+
+pub fn flash_on(st: AppState, key: str) -> bool {
+    !st.flash_key.is_empty() && st.flash_key == key
+}
+
+pub fn expire_flash(mut st: AppState) needs { std.sys.Clock } {
+    if !st.flash_key.is_empty() && std.sys.Clock.wall().ns >= st.flash_until_ns {
+        st.flash_key = ""
+    }
 }

@@ -156,6 +156,7 @@ priv fn handle_msg(
         .None => {}
         .PollHw => {
             vox.engine.poll_recording_tick(mut st)
+            vox.engine.expire_flash(mut st)
 
             // Keep active monitor work-area synced so the floating Notch stays dead-center
             let wx: f32 = st.work_x
@@ -341,9 +342,15 @@ priv fn handle_msg(
                     let _ = vox.ffi.WinBridge.clipboard_set(cs)
                 }
                 st.status_msg = "Copied to clipboard"
+                vox.engine.flash(mut st, "copy:scratch")
             }
         }
-        .PasteScratchpad => vox.engine.deliver_text(st.settings, st.scratchpad_text),
+        .PasteScratchpad => {
+            if !st.scratchpad_text.is_empty() {
+                vox.engine.deliver_text(st.settings, st.scratchpad_text)
+                vox.engine.flash(mut st, "paste:scratch")
+            }
+        }
         .CleanupScratchpad => {
             if !st.scratchpad_text.is_empty() {
                 let (ai, _) = vox.engine.run_ai_cleanup(mut st, st.scratchpad_text)
@@ -469,10 +476,12 @@ priv fn handle_msg(
                 let _ = vox.ffi.WinBridge.clipboard_set(cs)
             }
             st.status_msg = "Copied"
+            vox.engine.flash(mut st, "copy:$text")
         }
         .PasteText { text } => {
             vox.engine.deliver_text(st.settings, text)
             st.status_msg = "Pasted"
+            vox.engine.flash(mut st, "paste:$text")
         }
         .ToggleSaveEntry { id } => {
             let _ = vox.storage.toggle_history_saved(st.paths, id) catch { _ => () }

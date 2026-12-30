@@ -322,7 +322,7 @@ priv fn draw_console_rail(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mut
             let mark_bg = if pal.is_dark { pal.accent_solid } else { ui.Color.srgb(15u8, 23u8, 42u8, 1.0) }
             let mark_st = v.style(ui.Style {
                 bg: .Some(mark_bg),
-                radius: 9.5,
+                radius: 11.5,
                 corners: .Squircle,
             })
             v.row("mark", ui.Box { w: .Fixed { pt: 32.0 }, h: .Fixed { pt: 32.0 }, align: .Center, justify: .Center, style: mark_st }) { mut v =>
@@ -360,7 +360,7 @@ priv fn draw_console_rail(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mut
                 bg: .Some(pal.surface),
                 border_w: 1.0,
                 border: .Some(pal.amber_line),
-                radius: 11.0,
+                radius: 13.0,
                 corners: .Squircle,
                 pad: ui.Insets.all(11.0),
             })
@@ -497,7 +497,7 @@ priv fn draw_ws_studio(st: vox.engine.AppState, _theme: ui.tokens.Theme, pal: vo
                         pressed_bg: .Some(pal.surface_press),
                         border_w: 1.0,
                         border: .Some(if sel { pal.accent_line } else { pal.line }),
-                        radius: 9.0,
+                        radius: 11.0,
                         corners: .Squircle,
                         pad: ui.Insets.xy(11.0, 8.0),
                         transition: .Curve(motion.SWIFT.enter),
@@ -583,7 +583,7 @@ priv fn draw_ws_studio(st: vox.engine.AppState, _theme: ui.tokens.Theme, pal: vo
             bg: .Some(if is_rec { pal.signal_soft } else { ui.Color.clear() }),
             border_w: if is_rec { 1.0 } else { 0.0 },
             border: .Some(if is_rec { pal.signal_line } else { ui.Color.clear() }),
-            radius: 12.0,
+            radius: 14.0,
             corners: .Squircle,
             pad: if is_rec { ui.Insets.all(16.0) } else { ui.Insets.xy(2.0, 2.0) },
         })
@@ -653,8 +653,10 @@ priv fn draw_ws_studio(st: vox.engine.AppState, _theme: ui.tokens.Theme, pal: vo
             }
 
             v.row("pad_btns", ui.Box { w: .Hug, gap: 6.5, align: .Center }) { mut v =>
-                vox.ui_theme.btn(mut v, pal, "p_cp", .Some(.Copy), "Copy", .Surface, .Sm, .CopyScratchpad)
-                vox.ui_theme.btn(mut v, pal, "p_ps", .Some(.Paste), "Paste", .Surface, .Sm, .PasteScratchpad)
+                let cp_done = vox.engine.flash_on(st, "copy:scratch")
+                let ps_done = vox.engine.flash_on(st, "paste:scratch")
+                vox.ui_theme.btn(mut v, pal, "p_cp", .Some(if cp_done { .Check } else { .Copy }), if cp_done { "Copied" } else { "Copy" }, if cp_done { .Jade } else { .Surface }, .Sm, .CopyScratchpad)
+                vox.ui_theme.btn(mut v, pal, "p_ps", .Some(if ps_done { .Check } else { .Paste }), if ps_done { "Pasted" } else { "Paste" }, if ps_done { .Jade } else { .Surface }, .Sm, .PasteScratchpad)
                 vox.ui_theme.btn(mut v, pal, "p_ai", .Some(.Sparkle), "AI Polish", .Surface, .Sm, .CleanupScratchpad)
                 if !st.scratchpad_text.is_empty() {
                     vox.ui_theme.icon_btn(mut v, pal, "p_cl", "Clear text", .Trash, .Ghost, 28.0, .ClearScratchpad)
@@ -710,8 +712,10 @@ priv fn draw_ws_studio(st: vox.engine.AppState, _theme: ui.tokens.Theme, pal: vo
                     if !e.file_name.is_empty() {
                         vox.ui_theme.icon_btn(mut v, pal, "pl", "Play clip", .Play, .Ghost, 28.0, .PlayClip { file_name: e.file_name.clone() })
                     }
-                    vox.ui_theme.icon_btn(mut v, pal, "cp", "Copy", .Copy, .Surface, 28.0, .CopyText { text: txt.clone() })
-                    vox.ui_theme.icon_btn(mut v, pal, "ps", "Paste", .Paste, .Surface, 28.0, .PasteText { text: txt })
+                    let cp_done = vox.engine.flash_on(st, "copy:$txt")
+                    let ps_done = vox.engine.flash_on(st, "paste:$txt")
+                    vox.ui_theme.icon_btn(mut v, pal, "cp", if cp_done { "Copied" } else { "Copy" }, if cp_done { .Check } else { .Copy }, if cp_done { .Jade } else { .Surface }, 28.0, .CopyText { text: txt.clone() })
+                    vox.ui_theme.icon_btn(mut v, pal, "ps", if ps_done { "Pasted" } else { "Paste" }, if ps_done { .Check } else { .Paste }, if ps_done { .Jade } else { .Surface }, 28.0, .PasteText { text: txt })
                 }
             }
         }
@@ -733,7 +737,7 @@ priv fn draw_quick_deck(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mut v
             border_w: 1.0,
             border: .Some(pal.line),
             hover_border: .Some(pal.line_strong),
-            radius: 12.0,
+            radius: 14.0,
             corners: .Squircle,
             pad: ui.Insets.all(13.0),
             transition: .Curve(motion.SWIFT.enter),
@@ -757,7 +761,7 @@ priv fn draw_quick_deck(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mut v
             border_w: 1.0,
             border: .Some(pal.line),
             hover_border: .Some(pal.line_strong),
-            radius: 12.0,
+            radius: 14.0,
             corners: .Squircle,
             pad: ui.Insets.all(13.0),
             transition: .Curve(motion.SWIFT.enter),
@@ -781,7 +785,7 @@ priv fn draw_quick_deck(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mut v
             pressed_bg: .Some(pal.surface_press),
             border_w: 1.0,
             border: .Some(if ai_on { pal.accent_line } else { pal.line }),
-            radius: 12.0,
+            radius: 14.0,
             corners: .Squircle,
             pad: ui.Insets.all(13.0),
             transition: .Curve(motion.SWIFT.enter),
@@ -805,7 +809,7 @@ priv fn draw_quick_deck(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mut v
             pressed_bg: .Some(pal.surface_press),
             border_w: 1.0,
             border: .Some(if rec_hk { pal.signal_line } else { pal.line }),
-            radius: 12.0,
+            radius: 14.0,
             corners: .Squircle,
             pad: ui.Insets.all(13.0),
             transition: .Curve(motion.SWIFT.enter),
@@ -877,7 +881,7 @@ priv fn draw_ws_transcripts(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, m
             bg: .Some(pal.surface),
             border_w: 1.0,
             border: .Some(if entry.saved { pal.accent_line } else { pal.line }),
-            radius: 13.0,
+            radius: 15.0,
             corners: .Squircle,
             pad: ui.Insets.all(16.0),
         })
@@ -906,8 +910,10 @@ priv fn draw_ws_transcripts(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, m
                 if !entry.file_name.is_empty() {
                     vox.ui_theme.icon_btn(mut v, pal, "play", "Play recording", .Play, .Surface, 28.0, .PlayClip { file_name: entry.file_name.clone() })
                 }
-                vox.ui_theme.icon_btn(mut v, pal, "cp", "Copy transcript", .Copy, .Ghost, 28.0, .CopyText { text: active_txt.clone() })
-                vox.ui_theme.icon_btn(mut v, pal, "ps", "Paste transcript", .Paste, .Ghost, 28.0, .PasteText { text: active_txt.clone() })
+                    let cp_done = vox.engine.flash_on(st, "copy:$active_txt")
+                let ps_done = vox.engine.flash_on(st, "paste:$active_txt")
+                vox.ui_theme.icon_btn(mut v, pal, "cp", if cp_done { "Copied" } else { "Copy transcript" }, if cp_done { .Check } else { .Copy }, if cp_done { .Jade } else { .Ghost }, 28.0, .CopyText { text: active_txt.clone() })
+                vox.ui_theme.icon_btn(mut v, pal, "ps", if ps_done { "Pasted" } else { "Paste transcript" }, if ps_done { .Check } else { .Paste }, if ps_done { .Jade } else { .Ghost }, 28.0, .PasteText { text: active_txt.clone() })
                 vox.ui_theme.icon_btn(mut v, pal, "ai", "Run AI polish", .Sparkle, .Ghost, 28.0, .RerunAiEntry { id: entry.id })
                 vox.ui_theme.icon_btn(mut v, pal, "pin", "Pin transcript", .Pin, if entry.saved { .Accent } else { .Ghost }, 28.0, .ToggleSaveEntry { id: entry.id })
                 vox.ui_theme.icon_btn(mut v, pal, "del", "Delete transcript", .Trash, .Ghost, 28.0, .DeleteEntry { id: entry.id })
@@ -923,7 +929,7 @@ priv fn draw_ws_transcripts(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, m
             bg: .Some(pal.surface),
             border_w: 1.0,
             border: .Some(pal.line),
-            radius: 14.0,
+            radius: 16.0,
             corners: .Squircle,
             pad: ui.Insets.xy(24.0, 42.0),
         })
@@ -949,7 +955,7 @@ priv fn draw_ws_models(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mut v:
             bg: .Some(pal.amber_soft),
             border_w: 1.0,
             border: .Some(pal.amber_line),
-            radius: 13.0,
+            radius: 15.0,
             corners: .Squircle,
             pad: ui.Insets.all(16.0),
         })
@@ -986,7 +992,7 @@ priv fn draw_ws_models(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mut v:
                     bg: .Some(pal.well),
                     border_w: 1.0,
                     border: .Some(if installed { pal.jade_line } else { pal.line }),
-                    radius: 11.0,
+                    radius: 13.0,
                     corners: .Squircle,
                     pad: ui.Insets.all(14.0),
                 })
@@ -1078,7 +1084,7 @@ priv fn draw_ws_models(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mut v:
                         bg: .Some(if active { pal.surface_hi } else { pal.well }),
                         border_w: 1.0,
                         border: .Some(if active { pal.jade_line } else if busy { pal.amber_line } else { pal.line }),
-                        radius: 11.0,
+                        radius: 13.0,
                         corners: .Squircle,
                         pad: ui.Insets.all(14.0),
                     })
@@ -1283,7 +1289,7 @@ priv fn draw_ws_ai_cleanup(st: vox.engine.AppState, theme: ui.tokens.Theme, pal:
                     pressed_bg: .Some(pal.surface_press),
                     border_w: 1.0,
                     border: .Some(if sel { pal.accent_line } else { pal.line }),
-                    radius: 10.0,
+                    radius: 12.0,
                     corners: .Squircle,
                     pad: ui.Insets.xy(12.0, 10.0),
                     transition: .Curve(motion.SWIFT.enter),
@@ -1424,7 +1430,7 @@ priv fn draw_ws_ai_cleanup(st: vox.engine.AppState, theme: ui.tokens.Theme, pal:
                 bg: .Some(pal.well),
                 border_w: 1.0,
                 border: .Some(pal.line),
-                radius: 10.0,
+                radius: 12.0,
                 corners: .Squircle,
                 pad: ui.Insets.all(13.0),
             })
@@ -1584,7 +1590,7 @@ priv fn draw_sys_shortcuts(st: vox.engine.AppState, theme: ui.tokens.Theme, pal:
                     pressed_bg: .Some(pal.surface_press),
                     border_w: 1.0,
                     border: .Some(if sel { pal.accent_line } else { pal.line }),
-                    radius: 10.0,
+                    radius: 12.0,
                     corners: .Squircle,
                     pad: ui.Insets.all(12.0),
                     transition: .Curve(motion.SWIFT.enter),
@@ -1640,7 +1646,7 @@ priv fn draw_sys_audio_hud(st: vox.engine.AppState, theme: ui.tokens.Theme, pal:
                 hover_bg: .Some(if def_sel { pal.jade.with_alpha(0.18) } else { pal.surface_hi }),
                 border_w: 1.0,
                 border: .Some(if def_sel { pal.jade_line } else { pal.line }),
-                radius: 10.0,
+                radius: 12.0,
                 corners: .Squircle,
                 pad: ui.Insets.xy(12.0, 10.0),
                 transition: .Curve(motion.SWIFT.enter),
@@ -1660,7 +1666,7 @@ priv fn draw_sys_audio_hud(st: vox.engine.AppState, theme: ui.tokens.Theme, pal:
                     hover_bg: .Some(if sel { pal.jade.with_alpha(0.18) } else { pal.surface_hi }),
                     border_w: 1.0,
                     border: .Some(if sel { pal.jade_line } else { pal.line }),
-                    radius: 10.0,
+                    radius: 12.0,
                     corners: .Squircle,
                     pad: ui.Insets.xy(12.0, 10.0),
                     transition: .Curve(motion.SWIFT.enter),
@@ -1774,7 +1780,7 @@ priv fn draw_sys_storage_logs(st: vox.engine.AppState, theme: ui.tokens.Theme, p
             bg: .Some(pal.well),
             border_w: 1.0,
             border: .Some(pal.line),
-            radius: 9.0,
+            radius: 11.0,
             corners: .Squircle,
             pad: ui.Insets.xy(12.0, 9.0),
         })
@@ -1814,7 +1820,7 @@ priv fn draw_sys_storage_logs(st: vox.engine.AppState, theme: ui.tokens.Theme, p
             bg: .Some(ui.Color.srgb(10u8, 12u8, 17u8, 1.0)),
             border_w: 1.0,
             border: .Some(pal.line_strong),
-            radius: 10.0,
+            radius: 12.0,
             corners: .Squircle,
             pad: ui.Insets.all(14.0),
         })
