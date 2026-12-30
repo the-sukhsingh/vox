@@ -333,7 +333,7 @@ priv fn handle_msg(
         }
         .SaveSettings => persist(st),
 
-        .UpdateScratchpad { change } => st.scratchpad_text = change.text,
+        .UpdateScratchpad { change } => { let cur = st.scratchpad_text.clone(); st.scratchpad_text = vox.engine.field_edit(mut st, "scratch_edit", cur, change) },
         .CopyScratchpad => {
             if !st.scratchpad_text.is_empty() {
                 provide { std.mem.Arena } {
@@ -393,7 +393,7 @@ priv fn handle_msg(
             vox.engine.sync_shortcuts_to_hook(st)
             persist(st)
         }
-        .UpdateFilePath { change } => st.file_path_draft = change.text,
+        .UpdateFilePath { change } => { let cur = st.file_path_draft.clone(); st.file_path_draft = vox.engine.field_edit(mut st, "fpath_in", cur, change) },
         .TranscribeTypedFile => {
             if !st.file_path_draft.trim().is_empty() {
                 let _ = vox.engine.transcribe_file(mut st, st.file_path_draft.trim(), .None)
@@ -451,7 +451,7 @@ priv fn handle_msg(
             st.open_dropdown = if st.open_dropdown == name { "" } else { name }
         }
 
-        .UpdateHistorySearch { change } => st.history_search = change.text,
+        .UpdateHistorySearch { change } => { let cur = st.history_search.clone(); st.history_search = vox.engine.field_edit(mut st, "h_search", cur, change) },
         .SetHistoryFilter { ix } => st.history_filter = ix,
         .ToggleRawEntry { id } => {
             st.history_raw_id = if st.history_raw_id == id { -1i64 } else { id }
@@ -503,7 +503,7 @@ priv fn handle_msg(
             st.history = vox.storage.list_history(st.paths) catch { _ => st.history.clone() }
         }
 
-        .UpdateModelSearch { change } => st.model_search = change.text,
+        .UpdateModelSearch { change } => { let cur = st.model_search.clone(); st.model_search = vox.engine.field_edit(mut st, "m_search", cur, change) },
         .SetModelFilter { ix } => st.model_filter = ix,
         .DownloadPack { id } => download_pack_and_assets(mut st, id, req_ch),
         .DownloadAsset { id } => {
@@ -535,7 +535,7 @@ priv fn handle_msg(
             }
         }
 
-        .UpdateNewWord { change } => st.new_word_draft = change.text,
+        .UpdateNewWord { change } => { let cur = st.new_word_draft.clone(); st.new_word_draft = vox.engine.field_edit(mut st, "cw_in", cur, change) },
         .AddCustomWord => {
             let w = st.new_word_draft.trim()
             if !w.is_empty() && !st.settings.custom_words.contains(w) {
@@ -549,7 +549,7 @@ priv fn handle_msg(
             persist(st)
         }
         .ToggleFillerRemoval => { st.settings.filler_removal = !st.settings.filler_removal; persist(st) },
-        .UpdateNewFiller { change } => st.new_filler_draft = change.text,
+        .UpdateNewFiller { change } => { let cur = st.new_filler_draft.clone(); st.new_filler_draft = vox.engine.field_edit(mut st, "cf_in", cur, change) },
         .AddFillerWord => {
             let w = st.new_filler_draft.trim()
             if !w.is_empty() && !st.settings.custom_fillers.contains(w) {
@@ -579,11 +579,15 @@ priv fn handle_msg(
             persist(st)
         }
         .UpdateApiKey { change } => {
-            st.settings.post_process_api_keys.insert(st.settings.post_process_provider_id.clone(), change.text)
+            let cur = st.settings.post_process_api_keys.lookup(st.settings.post_process_provider_id) ?? ""
+            let next = vox.engine.field_edit(mut st, "ai_key", cur, change)
+            st.settings.post_process_api_keys.insert(st.settings.post_process_provider_id.clone(), next)
             persist(st)
         }
         .UpdateModelName { change } => {
-            st.settings.post_process_models.insert(st.settings.post_process_provider_id.clone(), change.text)
+            let cur = st.settings.post_process_models.lookup(st.settings.post_process_provider_id) ?? ""
+            let next = vox.engine.field_edit(mut st, "ai_mod", cur, change)
+            st.settings.post_process_models.insert(st.settings.post_process_provider_id.clone(), next)
             persist(st)
         }
         .SelectLlmModel { model } => {
@@ -601,13 +605,14 @@ priv fn handle_msg(
         .UpdatePromptBody { change } => {
             for i in 0..st.settings.post_process_prompts.len() {
                 if st.settings.post_process_prompts[i].id == st.settings.post_process_prompt_id {
-                    st.settings.post_process_prompts[i].body = change.text
+                    let cur = st.settings.post_process_prompts[i].body.clone()
+                    st.settings.post_process_prompts[i].body = vox.engine.field_edit(mut st, "pr_body", cur, change)
                     break
                 }
             }
             persist(st)
         }
-        .UpdateNewPrompt { change } => st.new_prompt_draft = change.text,
+        .UpdateNewPrompt { change } => { let cur = st.new_prompt_draft.clone(); st.new_prompt_draft = vox.engine.field_edit(mut st, "pr_new", cur, change) },
         .AddPrompt => {
             let nm = st.new_prompt_draft.trim()
             if !nm.is_empty() {
@@ -622,7 +627,7 @@ priv fn handle_msg(
                 persist(st)
             }
         }
-        .UpdateTestSample { change } => st.llm_test_sample = change.text,
+        .UpdateTestSample { change } => { let cur = st.llm_test_sample.clone(); st.llm_test_sample = vox.engine.field_edit(mut st, "tsamp", cur, change) },
         .RunTestCleanup => {
             let (out, _) = vox.engine.run_ai_cleanup(mut st, st.llm_test_sample)
             st.llm_test_output = if out.is_empty() { "(Check provider model & API key)" } else { out }

@@ -611,7 +611,7 @@ priv fn draw_ws_studio(st: vox.engine.AppState, _theme: ui.tokens.Theme, pal: vo
                     pal,
                     "scratch_edit",
                     "Type or edit transcript text directly here...",
-                    st.scratchpad_text,
+                    vox.engine.field_view(st, "scratch_edit", st.scratchpad_text),
                     .Fill,
                     { move change => .UpdateScratchpad { change } },
                 )
@@ -674,7 +674,7 @@ priv fn draw_ws_studio(st: vox.engine.AppState, _theme: ui.tokens.Theme, pal: vo
                 pal,
                 "fpath_in",
                 "WAV, MP3, M4A, AAC, or FLAC path...",
-                st.file_path_draft,
+                vox.engine.field_view(st, "fpath_in", st.file_path_draft),
                 .Fill,
                 { move change => .UpdateFilePath { change } },
             )
@@ -838,7 +838,7 @@ priv fn draw_ws_transcripts(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, m
             pal,
             "h_search",
             "Search transcripts by text, language, or pack...",
-            st.history_search,
+            vox.engine.field_view(st, "h_search", st.history_search),
             .Fill,
             { move change => .UpdateHistorySearch { change } },
         )
@@ -1027,7 +1027,7 @@ priv fn draw_ws_models(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mut v:
                 pal,
                 "m_search",
                 "Search language (e.g. English, Hindi, French, Japanese)...",
-                st.model_search,
+                vox.engine.field_view(st, "m_search", st.model_search),
                 .Fill,
                 { move change => .UpdateModelSearch { change } },
             )
@@ -1141,7 +1141,7 @@ priv fn draw_ws_vocabulary(st: vox.engine.AppState, theme: ui.tokens.Theme, pal:
                     pal,
                     "cw_in",
                     "Add name, brand, or technical term...",
-                    st.new_word_draft,
+                    vox.engine.field_view(st, "cw_in", st.new_word_draft),
                     .Fill,
                     { move change => .UpdateNewWord { change } },
                 )
@@ -1195,7 +1195,7 @@ priv fn draw_ws_vocabulary(st: vox.engine.AppState, theme: ui.tokens.Theme, pal:
                     pal,
                     "cf_in",
                     "Add custom filler word...",
-                    st.new_filler_draft,
+                    vox.engine.field_view(st, "cf_in", st.new_filler_draft),
                     .Fill,
                     { move change => .UpdateNewFiller { change } },
                 )
@@ -1308,7 +1308,7 @@ priv fn draw_ws_ai_cleanup(st: vox.engine.AppState, theme: ui.tokens.Theme, pal:
                 pal,
                 "ai_key",
                 "API Key (optional for local Ollama / LM Studio)",
-                cur_key,
+                vox.engine.field_view(st, "ai_key", cur_key),
                 .Fill,
                 { move change => .UpdateApiKey { change } },
             )
@@ -1317,7 +1317,7 @@ priv fn draw_ws_ai_cleanup(st: vox.engine.AppState, theme: ui.tokens.Theme, pal:
                 pal,
                 "ai_mod",
                 "Model ID (e.g. gpt-4o-mini, llama3.2)",
-                cur_model,
+                vox.engine.field_view(st, "ai_mod", cur_model),
                 .Fill,
                 { move change => .UpdateModelName { change } },
             )
@@ -1381,7 +1381,7 @@ priv fn draw_ws_ai_cleanup(st: vox.engine.AppState, theme: ui.tokens.Theme, pal:
             pal,
             "pr_body",
             "Prompt instructions (use $${output} placeholder)...",
-            cur_body,
+            vox.engine.field_view(st, "pr_body", cur_body),
             .Fill,
             { move change => .UpdatePromptBody { change } },
         )
@@ -1392,7 +1392,7 @@ priv fn draw_ws_ai_cleanup(st: vox.engine.AppState, theme: ui.tokens.Theme, pal:
                 pal,
                 "pr_new",
                 "New preset name...",
-                st.new_prompt_draft,
+                vox.engine.field_view(st, "pr_new", st.new_prompt_draft),
                 .Fill,
                 { move change => .UpdateNewPrompt { change } },
             )
@@ -1413,7 +1413,7 @@ priv fn draw_ws_ai_cleanup(st: vox.engine.AppState, theme: ui.tokens.Theme, pal:
                     pal,
                     "tsamp",
                     "Type sample speech...",
-                    st.llm_test_sample,
+                    vox.engine.field_view(st, "tsamp", st.llm_test_sample),
                     .Fill,
                     { move change => .UpdateTestSample { change } },
                 )

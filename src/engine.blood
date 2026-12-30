@@ -16,6 +16,9 @@ pub struct AppState {
     pub phase: DictationPhase = .Idle
     pub status_msg: str = "Ready"
 
+    /// Live editor state per text box (caret, selection, undo), keyed by the field's view key.
+    /// The str fields stay the source of truth; an editor is rebuilt when its str changes elsewhere.
+    pub fields: Map<str, ui.TextField> = Map.new()
     pub engine_handle: u64 = 0u64
     pub loaded_model_id: str = ""
     pub loaded_threads: u32 = 0u32
@@ -672,4 +675,44 @@ pub fn transcribe_file(mut st: AppState, file_path: str, model_override: Option<
     st.history = vox.storage.list_history(st.paths) catch { _ => st.history.clone() }
     st.status_msg = "Transcribed file ($lang)"
     entry_opt
+}
+
+/// The editor to draw for `key`: the live one while it still matches `value`, else a fresh one with the caret at the end.
+pub fn field_view(st: AppState, key: str, value: str) -> ui.TextField {
+    if st.fields.lookup(key) is .Some(f) {
+        if f.value == value { return f }
+    }
+    let f = ui.TextField {}
+    f.set(value)
+    f
+}
+
+/// Applies one edit operation (keystroke, paste, delete...) to the live editor and returns the new text.
+/// `ui.FieldChange.text` is only the inserted fragment, never the whole value.
+pub fn field_edit(mut st: AppState, key: str, current: str, change: ui.FieldChange) -> str {
+    let f = field_view(st, key, current)
+    let _ = f.apply_change(change)
+    let out = f.value.clone()
+    st.fields.insert(key.clone(), move f)
+    out
+}
+test "text box edits accumulate keystroke by keystroke" {
+    let paths = vox.storage.AppPaths { data_dir: "", models_dir: "", recordings_dir: "", sounds_dir: "", settings_path: "", db_path: "", log_path: "" }
+    let st = new_state(move paths, vox.types.AppSettings {}, true)
+    let text: str = ""
+    let letters: [str] = ["h", "e", "l", "l", "o"]
+    for i in 0..letters.len() {
+        let at = text.len()
+        let change = ui.FieldChange { operation: .Type, text: letters[i].clone(), selection: ui.doc.Selection { anchor: at, caret: at } }
+        let cur = text.clone()
+        text = field_edit(mut st, "t", cur, change)
+    }
+    assert text == "hello"
+    let bs = ui.FieldChange { operation: .Backspace, selection: ui.doc.Selection { anchor: 5u64, caret: 5u64 } }
+    text = field_edit(mut st, "t", text.clone(), bs)
+    assert text == "hell"
+    // An external reset (e.g. Clear) rebuilds the editor from the new value instead of reviving old text.
+    let x = ui.FieldChange { operation: .Type, text: "x", selection: ui.doc.Selection { anchor: 0u64, caret: 0u64 } }
+    let after_clear = field_edit(mut st, "t", "", x)
+    assert after_clear == "x"
 }

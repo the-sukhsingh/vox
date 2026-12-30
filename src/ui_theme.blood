@@ -509,7 +509,7 @@ pub fn input_field<Msg>(
     pal: VoxPal,
     key: str,
     placeholder: str,
-    value: str,
+    field: ui.TextField,
     w: ui.Sizing,
     send: (move ui.FieldChange) -> Msg,
 ) {
@@ -526,7 +526,7 @@ pub fn input_field<Msg>(
         border: .Some(if pal.is_dark { pal.line } else { pal.line_strong }),
         hover_border: .Some(pal.accent_line),
     })
-    let tf = ui.TextField { value: value.clone() }
+    let tf = field
     v.text_field(
         key,
         placeholder,
