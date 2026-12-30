@@ -151,7 +151,8 @@ priv fn active_mic_short(st: vox.engine.AppState, max_chars: u64) -> str {
         st.input_devices[st.settings.input_device_index.to_u64()].clone()
     }
     if raw.len() > max_chars && max_chars > 3u64 {
-        "${raw[0..(max_chars - 2u64)]}.."
+        let cut: u64 = raw.floor_char_boundary(max_chars - 2u64)
+        "${raw[0..cut]}.."
     } else {
         raw
     }
