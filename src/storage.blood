@@ -270,13 +270,30 @@ pub fn is_shared_asset_installed(paths: AppPaths, asset: vox.types.SharedAsset) 
     std.sys.Fs.exists(shared_asset_path(paths, asset)) catch { _ => false }
 }
 
-pub fn download_and_gunzip(url: str, dest_path: str) -> () needs { http.Client, std.sys.Fs } fails { http.ClientError, std.sys.IoError, std.compress.gzip.Error } {
-    let req = http.ClientRequest.get(url)
-        .with_max_response_bytes(96 * 1024 * 1024)
-        .with_timeout(http.ClientTimeout { total_ms: 300_000 })
-    let resp = http.execute_with_redirects(req, http.RedirectConfig {})?.filter_status_ok()?
-    let plain = std.compress.gzip.decompress(resp.body.view_of(), 128u64 * 1024u64 * 1024u64)?
+pub fn download_and_gunzip(url: str, dest_path: str) -> str needs { std.sys.Fs, vox.ffi.WinBridge } {
+    let gz_tmp = "$dest_path.gz.part"
+    let dl_rc = provide { std.mem.Arena } {
+        let curl = std.ffi.CStr.from_str(url) catch { _ => c"" }
+        let ctmp = std.ffi.CStr.from_str(gz_tmp) catch { _ => c"" }
+        vox.ffi.WinBridge.dl_to_file(curl, ctmp)
+    }
+    if dl_rc != 0 {
+        return "HTTPS download failed (code $dl_rc)"
+    }
+    let gz_bytes = std.sys.Fs.read(gz_tmp) catch { _ => return "Failed reading downloaded archive" }
+    let plain = std.compress.gzip.decompress(gz_bytes.view_of(), 128u64 * 1024u64 * 1024u64) catch {
+        _ => {
+            let _ = std.sys.Fs.remove(gz_tmp) catch { _ => () }
+            return "Gzip decompression failed"
+        }
+    }
+    let _ = std.sys.Fs.remove(gz_tmp) catch { _ => () }
     let tmp = "$dest_path.part"
-    std.sys.Fs.write(tmp, plain)?
-    std.sys.Fs.rename(tmp, dest_path)?
+    try {
+        std.sys.Fs.write(tmp, plain)?
+        std.sys.Fs.rename(tmp, dest_path)?
+        ""
+    } catch {
+        _ => "Failed writing model file"
+    }
 }

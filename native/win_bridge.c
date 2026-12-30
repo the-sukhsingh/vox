@@ -15,6 +15,7 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <commdlg.h>
+#include <winhttp.h>
 
 #include <ctype.h>
 #include <math.h>
@@ -1077,4 +1078,155 @@ int32_t wt_pick_file(const char *title, const char *filter_pattern, char *out_bu
 
     if (!GetOpenFileNameW(&ofn)) return 0;
     return wide_to_utf8(wfile, out_buf, (int)out_cap);
+}
+
+/* ---------------- Streaming WinHTTP File Downloader ---------------- */
+
+static volatile LONGLONG g_dl_done = 0;
+static volatile LONGLONG g_dl_total = 0;
+static volatile LONG g_dl_cancel = 0;
+
+void wt_dl_progress(uint64_t *out_done, uint64_t *out_total) {
+    if (out_done) {
+        LONGLONG d = InterlockedCompareExchange64(&g_dl_done, 0, 0);
+        *out_done = (d > 0) ? (uint64_t)d : 0ULL;
+    }
+    if (out_total) {
+        LONGLONG t = InterlockedCompareExchange64(&g_dl_total, 0, 0);
+        *out_total = (t > 0) ? (uint64_t)t : 0ULL;
+    }
+}
+
+void wt_dl_cancel_all(void) {
+    InterlockedExchange(&g_dl_cancel, 1);
+}
+
+int32_t wt_dl_to_file(const char *url, const char *dest_path) {
+    if (!url || !dest_path || !url[0] || !dest_path[0]) return -1;
+    InterlockedExchange64(&g_dl_done, 0);
+    InterlockedExchange64(&g_dl_total, 0);
+    if (InterlockedCompareExchange(&g_dl_cancel, 0, 0) != 0) return -2;
+
+    wchar_t wurl[2048];
+    if (utf8_to_wide(url, wurl, 2048) <= 0) return -1;
+
+    wchar_t wdest[MAX_PATH];
+    if (utf8_to_wide(dest_path, wdest, MAX_PATH) <= 0) return -1;
+
+    URL_COMPONENTSW uc;
+    wchar_t host[256];
+    wchar_t path[1536];
+    memset(&uc, 0, sizeof(uc));
+    uc.dwStructSize = sizeof(uc);
+    uc.lpszHostName = host;
+    uc.dwHostNameLength = 256;
+    uc.lpszUrlPath = path;
+    uc.dwUrlPathLength = 1536;
+    if (!WinHttpCrackUrl(wurl, 0, 0, &uc)) return -3;
+
+    HINTERNET hSession = WinHttpOpen(
+        L"VoxTinyASR/1.0",
+        WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+        WINHTTP_NO_PROXY_NAME,
+        WINHTTP_NO_PROXY_BYPASS,
+        0
+    );
+    if (!hSession) return -4;
+
+    WinHttpSetTimeouts(hSession, 15000, 15000, 30000, 60000);
+    DWORD redir = WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS;
+    WinHttpSetOption(hSession, WINHTTP_OPTION_REDIRECT_POLICY, &redir, sizeof(redir));
+
+    HINTERNET hConnect = WinHttpConnect(hSession, host, uc.nPort, 0);
+    if (!hConnect) {
+        WinHttpCloseHandle(hSession);
+        return -5;
+    }
+
+    DWORD flags = (uc.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
+    HINTERNET hRequest = WinHttpOpenRequest(
+        hConnect, L"GET", path, NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, flags
+    );
+    if (!hRequest) {
+        WinHttpCloseHandle(hConnect);
+        WinHttpCloseHandle(hSession);
+        return -6;
+    }
+    WinHttpSetOption(hRequest, WINHTTP_OPTION_REDIRECT_POLICY, &redir, sizeof(redir));
+
+    int32_t rc = -7;
+    HANDLE hFile = INVALID_HANDLE_VALUE;
+    if (!WinHttpSendRequest(hRequest, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0)) {
+        rc = -7;
+        goto cleanup;
+    }
+    if (!WinHttpReceiveResponse(hRequest, NULL)) {
+        rc = -8;
+        goto cleanup;
+    }
+
+    DWORD status = 0;
+    DWORD status_sz = sizeof(status);
+    WinHttpQueryHeaders(
+        hRequest, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+        WINHTTP_HEADER_NAME_BY_INDEX, &status, &status_sz, WINHTTP_NO_HEADER_INDEX
+    );
+    if (status < 200 || status >= 300) {
+        rc = -(int32_t)status;
+        goto cleanup;
+    }
+
+    ULONGLONG content_len = 0;
+    DWORD cl_sz = sizeof(content_len);
+    if (WinHttpQueryHeaders(
+            hRequest, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER64,
+            WINHTTP_HEADER_NAME_BY_INDEX, &content_len, &cl_sz, WINHTTP_NO_HEADER_INDEX)) {
+        InterlockedExchange64(&g_dl_total, (LONGLONG)content_len);
+    }
+
+    hFile = CreateFileW(wdest, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (hFile == INVALID_HANDLE_VALUE) {
+        rc = -9;
+        goto cleanup;
+    }
+
+    uint8_t buf[65536];
+    LONGLONG total_done = 0;
+    for (;;) {
+        if (InterlockedCompareExchange(&g_dl_cancel, 0, 0) != 0) {
+            rc = -2;
+            goto cleanup;
+        }
+        DWORD avail = 0;
+        if (!WinHttpQueryDataAvailable(hRequest, &avail)) {
+            rc = -10;
+            goto cleanup;
+        }
+        if (avail == 0) break;
+        DWORD to_read = (avail > sizeof(buf)) ? (DWORD)sizeof(buf) : avail;
+        DWORD read_n = 0;
+        if (!WinHttpReadData(hRequest, buf, to_read, &read_n)) {
+            rc = -11;
+            goto cleanup;
+        }
+        if (read_n == 0) break;
+        DWORD written = 0;
+        if (!WriteFile(hFile, buf, read_n, &written, NULL) || written != read_n) {
+            rc = -12;
+            goto cleanup;
+        }
+        total_done += (LONGLONG)read_n;
+        InterlockedExchange64(&g_dl_done, total_done);
+    }
+    rc = 0;
+
+cleanup:
+    if (hFile != INVALID_HANDLE_VALUE) {
+        CloseHandle(hFile);
+        if (rc != 0) DeleteFileW(wdest);
+    }
+    WinHttpCloseHandle(hRequest);
+    WinHttpCloseHandle(hConnect);
+    WinHttpCloseHandle(hSession);
+    return rc;
 }

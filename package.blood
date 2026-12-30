@@ -27,7 +27,7 @@ Package {
             c_flags: ["-std=c11", "-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX", "-DCOBJMACROS"]
             libs: [
                 "winmm", "ole32", "oleaut32", "mfplat", "mfreadwrite", "mfuuid",
-                "user32", "shell32", "advapi32", "bcrypt", "ws2_32", "userenv", "ntdll", "comdlg32", "uuid",
+                "user32", "shell32", "advapi32", "bcrypt", "ws2_32", "userenv", "ntdll", "comdlg32", "uuid", "winhttp",
                 "tinyasr"
             ]
             lib_dirs: ["native/tinyasr/lib"]

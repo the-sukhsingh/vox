@@ -76,6 +76,11 @@ int32_t wt_open_folder(const char *path);
 int32_t wt_run_shell_cmd(const char *script_path, const char *stdin_text);
 int32_t wt_pick_file(const char *title, const char *filter_pattern, char *out_buf, size_t out_cap);
 
+/* Streaming HTTPS downloader with live progress via WinHTTP */
+int32_t wt_dl_to_file(const char *url, const char *dest_path);
+void wt_dl_progress(uint64_t *out_done, uint64_t *out_total);
+void wt_dl_cancel_all(void);
+
 #ifdef __cplusplus
 }
 #endif

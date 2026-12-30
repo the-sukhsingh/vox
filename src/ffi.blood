@@ -1,7 +1,7 @@
 namespace vox.ffi
 
 /// Native C ABI bridge to TinyASR, TinyLID, TinyPar, and Windows OS audio/hotkey/paste/tray services.
-pub extern service WinBridge {
+pub shareable extern service WinBridge {
     fn tinyasr_version() -> u32 = "wt_tinyasr_version"
     fn engine_load(
         asr_path: std.ffi.CStr,
@@ -99,6 +99,9 @@ pub extern service WinBridge {
     fn open_folder(path: std.ffi.CStr) -> i32 = "wt_open_folder"
     fn run_shell_cmd(script_path: std.ffi.CStr, stdin_text: std.ffi.CStr) -> i32 = "wt_run_shell_cmd"
     fn pick_file(title: std.ffi.CStr, filter_pattern: std.ffi.CStr, mut out_buf: [u8]) -> i32 = "wt_pick_file"
+    fn dl_to_file(url: std.ffi.CStr, dest_path: std.ffi.CStr) -> i32 = "wt_dl_to_file"
+    fn dl_progress(mut out_done: u64, mut out_total: u64) = "wt_dl_progress"
+    fn dl_cancel_all() = "wt_dl_cancel_all"
 }
 
 pub fn buf_to_str(buf: [u8], len: i32) -> str {
