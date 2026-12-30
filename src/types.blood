@@ -81,7 +81,9 @@ pub enum UiTheme {
 pub enum StudioTab {
     Studio
     Transcripts
-    ModelsAi
+    Models
+    Vocabulary
+    AiCleanup
     System
 }
 

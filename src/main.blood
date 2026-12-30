@@ -277,7 +277,9 @@ priv fn handle_msg(
             st.active_tab = match tab_ix {
                 0u64 => .Studio,
                 1u64 => .Transcripts,
-                2u64 => .ModelsAi,
+                2u64 => .Models,
+                3u64 => .Vocabulary,
+                4u64 => .AiCleanup,
                 _ => .System,
             }
         }
@@ -367,6 +369,10 @@ priv fn handle_msg(
         }
 
         .UpdateHistorySearch { change } => st.history_search = change.text,
+        .SetHistoryFilter { ix } => st.history_filter = ix,
+        .ToggleRawEntry { id } => {
+            st.history_raw_id = if st.history_raw_id == id { -1i64 } else { id }
+        }
         .PlayClip { file_name } => {
             let path = std.path.join(st.paths.recordings_dir, file_name)
             provide { std.mem.Arena } {
@@ -380,6 +386,10 @@ priv fn handle_msg(
                 let _ = vox.ffi.WinBridge.clipboard_set(cs)
             }
             st.status_msg = "Copied"
+        }
+        .PasteText { text } => {
+            vox.engine.deliver_text(st.settings, text)
+            st.status_msg = "Pasted"
         }
         .ToggleSaveEntry { id } => {
             let _ = vox.storage.toggle_history_saved(st.paths, id) catch { _ => () }
@@ -535,6 +545,7 @@ priv fn handle_msg(
             st.llm_test_output = if out.is_empty() { "(Check provider model & API key)" } else { out }
         }
 
+        .SetSystemSubtab { ix } => st.system_subtab = ix,
         .UpdateShortcutTranscribe { change } => {
             st.settings.shortcut_transcribe = change.text
             vox.engine.sync_shortcuts_to_hook(st)
@@ -704,18 +715,18 @@ pub fn main() -> u8 {
                     let theme = vox.ui_views.app_theme(s)
                     sh.window_with(.Main, "Vox — TinyASR Studio", ui.app.WindowSpec {
                         kind: .Standard {
-                            initial_size: ui.Size.new(980.0, 680.0),
-                            min: .Some(ui.Size.new(740.0, 520.0)),
+                            initial_size: ui.Size.new(1120.0, 740.0),
+                            min: .Some(ui.Size.new(860.0, 580.0)),
                             close: if s.settings.show_tray_icon { .Hide } else { .Close },
                             visible: s.show_window,
                         },
                         theme,
                     })
                     let show_hud = !(s.settings.overlay_style is .Hidden) && !(s.phase is .Idle)
-                    let hud_h: f32 = if s.settings.overlay_style is .LiveCaption && s.phase is .Recording { 92.0 } else { 44.0 }
+                    let hud_h: f32 = if s.settings.overlay_style is .LiveCaption && s.phase is .Recording { 104.0 } else { 48.0 }
                     sh.window_with(.Overlay, "Vox HUD", ui.app.WindowSpec {
                         kind: .OverlayHud {
-                            size: ui.Size.new(380.0, hud_h),
+                            size: ui.Size.new(430.0, hud_h),
                             ignores_mouse: true,
                             visible: show_hud,
                         },

@@ -38,8 +38,11 @@ pub struct AppState {
 
     pub history: Vec<vox.types.HistoryEntry> = []
     pub history_search: str = ""
+    pub history_filter: u64 = 0u64 // 0=All, 1=Pinned
+    pub history_raw_id: i64 = -1i64
     pub model_search: str = ""
-    pub model_filter: u64 = 0u64 // 0=All, 1=Recommended, 2=Installed
+    pub model_filter: u64 = 1u64 // 0=All, 1=Recommended, 2=Installed
+    pub system_subtab: u64 = 0u64 // 0=Shortcuts, 1=Audio & HUD, 2=Engine, 3=Storage & Logs
 
     pub input_devices: Vec<str> = []
     pub output_devices: Vec<str> = []
