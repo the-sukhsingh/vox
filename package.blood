@@ -1,0 +1,36 @@
+Package {
+    name: "vox_tinyasr"
+    entry: "vox.main"
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
+    deps: [
+        Dep { name: "audio", source: .Blood },
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] },
+        Dep { name: "motion", source: .Blood },
+        Dep { name: "sql", source: .Blood, caps: [.Clock] },
+        Dep { name: "sql.sqlite", source: .Blood, caps: [.Clock, .Fs, .Random, .Stdio] },
+        Dep { name: "tls", source: .Blood, caps: [.Fs] },
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true },
+        Dep { name: "ui.tokens", source: .Blood },
+    ]
+    grants: [
+        Grant { via: ["http", "schedule"], source: .Blood, caps: [.Clock] }
+        Grant { via: ["http", "tls.io"], source: .Blood, caps: [.Fs, .Net] }
+        Grant { via: ["sql.sqlite", "bsqlite"], source: .Blood, caps: [.Clock, .Fs, .Random, .Stdio] }
+    ]
+    ffi: Ffi {
+        symbols: ["wt_*"]
+        common: Link { include_dirs: ["native"] }
+        windows: Link {
+            c_sources: ["native/win_bridge.c"]
+            include_dirs: ["native", "native/tinyasr/include"]
+            c_flags: ["-std=c11", "-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX", "-DCOBJMACROS"]
+            libs: [
+                "winmm", "ole32", "oleaut32", "mfplat", "mfreadwrite", "mfuuid",
+                "user32", "shell32", "advapi32", "bcrypt", "ws2_32", "userenv", "ntdll", "comdlg32", "uuid",
+                "tinyasr"
+            ]
+            lib_dirs: ["native/tinyasr/lib"]
+        }
+    }
+}
