@@ -109,6 +109,7 @@ pub enum Msg {
     DismissNotice { id: str }
     ResetDefaults
     ShowMainWindow
+    HideMainWindow
     QuitApp
 }
 

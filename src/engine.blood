@@ -76,7 +76,7 @@ pub fn new_state(move paths: vox.storage.AppPaths, settings: vox.types.AppSettin
     let st = AppState {
         paths,
         settings: settings.clone(),
-        show_window: !start_hidden && !settings.start_hidden,
+        show_window: !start_hidden,
         onboarding_langs: if settings.spoken_languages.is_empty() { ["en"] } else { settings.spoken_languages.clone() },
     }
     st

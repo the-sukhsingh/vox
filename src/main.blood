@@ -236,11 +236,17 @@ priv fn handle_msg(
                 if st.phase is .Recording { vox.engine.stop_and_deliver(mut st) } else { vox.engine.start_recording(mut st, true) }
             }
 
+            if vox.ffi.WinBridge.instance_poll_show() == 1i32 {
+                st.show_window = true
+                vox.ffi.WinBridge.focus_main_window()
+            }
+
             let tev = vox.ffi.WinBridge.tray_poll_event()
             if tev == 1i32 {
                 if st.phase is .Recording { vox.engine.stop_and_deliver(mut st) } else { vox.engine.start_recording(mut st, false) }
             } else if tev == 2i32 {
                 st.show_window = true
+                vox.ffi.WinBridge.focus_main_window()
             } else if tev == 3i32 {
                 st.should_quit = true
                 cmds.quit()
@@ -617,11 +623,29 @@ priv fn handle_msg(
             let exe = std.os.args().get_cloned(0) ?? ""
             provide { std.mem.Arena } {
                 let cexe = std.ffi.CStr.from_str(exe) ?? c""
-                let _ = vox.ffi.WinBridge.set_autostart(if st.settings.autostart_enabled { 1i32 } else { 0i32 }, cexe)
+                let _ = vox.ffi.WinBridge.set_autostart(
+                    if st.settings.autostart_enabled { 1i32 } else { 0i32 },
+                    cexe,
+                    if st.settings.start_hidden { 1i32 } else { 0i32 },
+                )
             }
             persist(st)
         }
-        .ToggleStartHidden => { st.settings.start_hidden = !st.settings.start_hidden; persist(st) },
+        .ToggleStartHidden => {
+            st.settings.start_hidden = !st.settings.start_hidden
+            if st.settings.autostart_enabled {
+                let exe = std.os.args().get_cloned(0) ?? ""
+                provide { std.mem.Arena } {
+                    let cexe = std.ffi.CStr.from_str(exe) ?? c""
+                    let _ = vox.ffi.WinBridge.set_autostart(
+                        1i32,
+                        cexe,
+                        if st.settings.start_hidden { 1i32 } else { 0i32 },
+                    )
+                }
+            }
+            persist(st)
+        }
         .ToggleTrayIcon => {
             st.settings.show_tray_icon = !st.settings.show_tray_icon
             vox.ffi.WinBridge.tray_set_state(0i32, if st.settings.show_tray_icon { 1i32 } else { 0i32 })
@@ -642,7 +666,11 @@ priv fn handle_msg(
             vox.engine.sync_shortcuts_to_hook(st)
             persist(st)
         }
-        .ShowMainWindow => st.show_window = true,
+        .ShowMainWindow => {
+            st.show_window = true
+            vox.ffi.WinBridge.focus_main_window()
+        }
+        .HideMainWindow => st.show_window = false,
         .QuitApp => { st.should_quit = true; cmds.quit() },
     }
 }
@@ -686,6 +714,11 @@ pub fn main() -> u8 {
             return code
         }
 
+        if vox.ffi.WinBridge.instance_acquire_or_signal(if args.start_hidden { 0i32 } else { 1i32 }) == 0i32 {
+            return 0u8
+        }
+        defer vox.ffi.WinBridge.instance_release()
+
         let _ = vox.ffi.WinBridge.kbd_init()
         if !args.no_tray {
             let _ = vox.ffi.WinBridge.tray_init(if st.settings.show_tray_icon { 1i32 } else { 0i32 })
@@ -697,6 +730,7 @@ pub fn main() -> u8 {
         }
 
         let runner = ui.app.Runner.open<vox.ui_views.WinId, vox.ui_views.Msg>()
+        runner.set_quit_policy(.Explicit)
         defer runner.close()
         defer {
             vox.engine.unload_engine(mut st)
@@ -721,7 +755,9 @@ pub fn main() -> u8 {
                             visible: s.show_window,
                         },
                         theme,
+                        capacity: 512u64,
                     })
+                    sh.on_close(if s.settings.show_tray_icon { .HideMainWindow } else { .QuitApp })
                     let show_hud = !(s.settings.overlay_style is .Hidden) && !(s.phase is .Idle)
                     let hud_h: f32 = if s.settings.overlay_style is .LiveCaption && s.phase is .Recording { 104.0 } else { 48.0 }
                     sh.window_with(.Overlay, "Vox HUD", ui.app.WindowSpec {
