@@ -1,0 +1,379 @@
+namespace vox.text_pipe
+
+
+priv fn ascii_alnum_lower(s: str) -> str {
+    let out = ""
+    let low = std.text.ascii_lower_str(s)
+    for i in 0..low.len() {
+        let b = low.byte(i)
+        let is_alnum = (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')
+        if is_alnum {
+            out.push(std.text.from_utf8_slice([b]) ?? "")
+        }
+    }
+    out
+}
+
+priv fn levenshtein_bytes(a: str, b: str) -> u64 {
+    let na = a.len()
+    let nb = b.len()
+    if na == 0 { return nb }
+    if nb == 0 { return na }
+    let prev = Vec.filled(nb + 1, 0u64)
+    let curr = Vec.filled(nb + 1, 0u64)
+    for j in 0..=nb { prev[j] = j }
+    for i in 0..na {
+        curr[0] = i + 1
+        let ca = a.byte(i)
+        for j in 0..nb {
+            let cost: u64 = if ca == b.byte(j) { 0 } else { 1 }
+            let del = prev[j + 1] + 1
+            let ins = curr[j] + 1
+            let sub = prev[j] + cost
+            let m = if del < ins { del } else { ins }
+            curr[j + 1] = if sub < m { sub } else { m }
+        }
+        for j in 0..=nb { prev[j] = curr[j] }
+    }
+    prev[nb]
+}
+
+priv fn is_alpha_ascii(s: str) -> bool {
+    if s.is_empty() { return false }
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if !((b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')) { return false }
+    }
+    true
+}
+
+priv fn soundex_digit(b: u8) -> u8 {
+    match b {
+        'B' | 'F' | 'P' | 'V' => '1',
+        'C' | 'G' | 'J' | 'K' | 'Q' | 'S' | 'X' | 'Z' => '2',
+        'D' | 'T' => '3',
+        'L' => '4',
+        'M' | 'N' => '5',
+        'R' => '6',
+        _ => '0',
+    }
+}
+
+priv fn soundex(s: str) -> str {
+    let up = std.text.ascii_upper_str(s)
+    if up.is_empty() { return "" }
+    let out = ""
+    let first = up.byte(0)
+    out.push(std.text.from_utf8_slice([first]) ?? "")
+    let prev = soundex_digit(first)
+    for i in 1..up.len() {
+        let d = soundex_digit(up.byte(i))
+        if d != '0' && d != prev {
+            out.push(std.text.from_utf8_slice([d]) ?? "")
+            if out.len() >= 4 { break }
+        }
+        prev = d
+    }
+    while out.len() < 4 { out.push("0") }
+    out
+}
+
+priv fn split_leading_punct(tok: str) -> (str, str, str) {
+    let n = tok.len()
+    let start: u64 = 0
+    while start < n {
+        let b = tok.byte(start)
+        let alnum = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+        if alnum { break }
+        start += 1
+    }
+    let end = n
+    while end > start {
+        let b = tok.byte(end - 1)
+        let alnum = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+        if alnum { break }
+        end -= 1
+    }
+    (tok[0..start].clone(), tok[start..end].clone(), tok[end..n].clone())
+}
+
+pub fn apply_custom_words(text: str, custom_words: [str], threshold: f64) -> str {
+    if custom_words.len() == 0 || text.trim().is_empty() { return text.clone() }
+    let keys: Vec<(str, str)> = []
+    for w in custom_words {
+        let k = ascii_alnum_lower(w)
+        if !k.is_empty() { keys.push((k, w.clone())) }
+    }
+    if keys.is_empty() { return text.clone() }
+
+    let tokens = text.split(" ").filter { s => !s.is_empty() }
+    let out: Vec<str> = []
+    let i: u64 = 0
+    while i < tokens.len() {
+        let matched = false
+        let n: u64 = 3
+        while n >= 1 {
+            if i + n <= tokens.len() {
+                let (lead, _, _) = split_leading_punct(tokens[i])
+                let (_, _, trail) = split_leading_punct(tokens[i + n - 1])
+                let joined = ""
+                for k in 0..n { joined.push(ascii_alnum_lower(tokens[i + k])) }
+                if !joined.is_empty() && joined.len() <= 50 {
+                    let best_word = ""
+                    let best_score: f64 = 999.0
+                    for pair in keys {
+                        let (ck, orig) = pair
+                        let la = joined.len()
+                        let lb = ck.len()
+                        let max_l = if la > lb { la } else { lb }
+                        let diff = if la > lb { la - lb } else { lb - la }
+                        let max_diff = (max_l.to_f64() * 0.25)
+                        let allowed_diff = if max_diff > 2.0 { max_diff } else { 2.0 }
+                        if diff.to_f64() <= allowed_diff {
+                            let dist = levenshtein_bytes(joined, ck).to_f64()
+                            let score = if max_l > 0 { dist / max_l.to_f64() } else { 1.0 }
+                            if is_alpha_ascii(joined) && is_alpha_ascii(ck) && soundex(joined) == soundex(ck) {
+                                score *= 0.3
+                            }
+                            if score <= threshold && score < best_score {
+                                best_score = score
+                                best_word = orig.clone()
+                            }
+                        }
+                    }
+                    if !best_word.is_empty() {
+                        out.push("$lead$best_word$trail")
+                        i += n
+                        matched = true
+                        break
+                    }
+                }
+            }
+            if n == 1 { break }
+            n -= 1
+        }
+        if !matched {
+            out.push(tokens[i].clone())
+            i += 1
+        }
+    }
+    std.text.join(out, " ")
+}
+
+priv const DEFAULT_FILLERS: [str; 12] = [
+    "uh", "um", "uhh", "umm", "er", "err", "ah", "ahh", "hmm", "hm", "mm", "mhm",
+]
+
+pub fn remove_filler_words(text: str, custom_fillers: [str]) -> str {
+    if text.trim().is_empty() { return "" }
+    let fillers: Vec<str> = []
+    for f in DEFAULT_FILLERS { fillers.push(f.clone()) }
+    for cf in custom_fillers {
+        let low = std.text.ascii_lower_str(cf.trim())
+        if !low.is_empty() && !fillers.contains(low) { fillers.push(low) }
+    }
+
+    let tokens = text.split(" ").filter { s => !s.is_empty() }
+    let kept: Vec<str> = []
+    for tok in tokens {
+        let (_, core, trail) = split_leading_punct(tok)
+        let low = std.text.ascii_lower_str(core)
+        if !core.is_empty() && fillers.contains(low) {
+            // Preserve sentence-ending punctuation if attached to a filler
+            if !trail.is_empty() && !kept.is_empty() && (trail == "." || trail == "?" || trail == "!") {
+                let last_ix = kept.len() - 1
+                kept[last_ix].push(trail)
+            }
+        } else {
+            kept.push(tok.clone())
+        }
+    }
+    let res = std.text.join(kept, " ").trim()
+    if res.is_empty() { return "" }
+    let first = res.byte(0)
+    if first >= 'a' && first <= 'z' {
+        let up = std.text.from_utf8_slice([first - 32u8]) ?? ""
+        "$up${res[1..res.len()]}"
+    } else {
+        res
+    }
+}
+
+pub fn convert_chinese_script(text: str, script: vox.types.ChineseScript) -> str {
+    match script {
+        .AsTranscribed => text.clone(),
+        .Simplified => text
+            .replace("語", "语").replace("言", "言").replace("國", "国").replace("學", "学")
+            .replace("發", "发").replace("電", "电").replace("腦", "脑").replace("機", "机")
+            .replace("關", "关").replace("開", "开").replace("門", "门").replace("問", "问")
+            .replace("題", "题").replace("時", "时").replace("間", "间").replace("這", "这")
+            .replace("個", "个").replace("們", "们").replace("來", "来").replace("為", "为")
+            .replace("說", "说").replace("話", "话").replace("請", "请").replace("謝", "谢")
+            .replace("會", "会").replace("對", "对").replace("經", "经").replace("過", "过")
+            .replace("體", "体").replace("車", "车").replace("書", "书").replace("寫", "写")
+            .replace("讀", "读").replace("聽", "听").replace("見", "见").replace("認", "认")
+            .replace("識", "识").replace("點", "点").replace("線", "线").replace("網", "网")
+            .replace("頁", "页").replace("裡", "里").replace("後", "后").replace("與", "与"),
+        .TraditionalTw | .TraditionalHk => {
+            let t = text
+                .replace("语", "語").replace("国", "國").replace("学", "學")
+                .replace("发", "發").replace("电", "電").replace("脑", "腦").replace("机", "機")
+                .replace("关", "關").replace("开", "開").replace("门", "門").replace("问", "問")
+                .replace("题", "題").replace("时", "時").replace("间", "間").replace("这", "這")
+                .replace("个", "個").replace("们", "們").replace("来", "來").replace("为", "為")
+                .replace("说", "說").replace("话", "話").replace("请", "請").replace("谢", "謝")
+                .replace("会", "會").replace("对", "對").replace("经", "經").replace("过", "過")
+                .replace("体", "體").replace("车", "車").replace("书", "書").replace("写", "寫")
+                .replace("读", "讀").replace("听", "聽").replace("见", "見").replace("认", "認")
+                .replace("识", "識").replace("点", "點").replace("线", "線").replace("网", "網")
+                .replace("页", "頁").replace("与", "與")
+            if script is .TraditionalTw {
+                t.replace("里", "裡").replace("软", "軟").replace("件", "件")
+            } else {
+                t.replace("里", "裏")
+            }
+        }
+    }
+}
+
+pub fn apply_pipeline(
+    raw: str,
+    custom_words: [str],
+    threshold: f64,
+    filler_removal: bool,
+    custom_fillers: [str],
+    trailing_space: bool,
+) -> str {
+    let text = raw.trim()
+    if text.is_empty() { return "" }
+    if filler_removal {
+        text = remove_filler_words(text, custom_fillers)
+    }
+    if custom_words.len() > 0 {
+        text = apply_custom_words(text, custom_words, threshold)
+    }
+    if trailing_space && !text.is_empty() && !text.ends_with(" ") {
+        text.push(" ")
+    }
+    text
+}
+
+/// Parses TinyASR's `tinyasr_file_next` nested JSON array of word objects:
+/// `[[{"text":"Hello","start":0.1,"end":0.4,"join":false}, ...], ...]`
+pub fn extract_text_from_file_json(json_str: str) -> str {
+    let out = ""
+    let bytes = std.bytes.of_str(json_str)
+    let ok = try {
+        let p = std.json.Pull.new(bytes.view_of())
+        p.enter_array()?
+        while p.next_elem_kind()? is .Some(_) {
+            p.enter_array()?
+            while p.next_elem_kind()? is .Some(_) {
+                p.enter_object()?
+                let w_text = ""
+                let w_join = false
+                while p.next_field_key()? is .Some(key) {
+                    if std.json.key_eq(key, "text") { w_text = p.read_str()? }
+                    else if std.json.key_eq(key, "join") { w_join = p.read_bool()? }
+                    else { p.skip_value()? }
+                }
+                if w_text == "\n" || w_text == "\n\n" {
+                    out.push(w_text)
+                } else if !w_text.is_empty() {
+                    if !out.is_empty() && !out.ends_with("\n") && !w_join {
+                        out.push(" ")
+                    }
+                    out.push(w_text)
+                }
+            }
+        }
+        true
+    } catch { _ => false }
+    if !ok { return "" }
+    out.trim()
+}
+
+/// Parses TinyASR live `tinyasr_session_push` / `finish` event array JSON.
+/// Returns `(committed_delta, replace_all_opt, open_str, tail_str)`.
+pub fn parse_session_events(json_str: str) -> (str, Option<str>, str, str) {
+    let committed_delta = ""
+    let replace_opt: Option<str> = .None
+    let open_str = ""
+    let tail_str = ""
+    let bytes = std.bytes.of_str(json_str)
+
+    let _ = try {
+        let p = std.json.Pull.new(bytes.view_of())
+        p.enter_array()?
+        while p.next_elem_kind()? is .Some(_) {
+            p.enter_object()?
+            let ev_type = ""
+            let words_buf = ""
+            let open_buf = ""
+            let tail_buf = ""
+            while p.next_field_key()? is .Some(key) {
+                if std.json.key_eq(key, "type") { ev_type = p.read_str()? }
+                else if std.json.key_eq(key, "words") { words_buf = read_word_array(mut p)? }
+                else if std.json.key_eq(key, "open") { open_buf = read_word_array(mut p)? }
+                else if std.json.key_eq(key, "tail") { tail_buf = read_word_array(mut p)? }
+                else { p.skip_value()? }
+            }
+            if ev_type == "commit" && !words_buf.is_empty() {
+                if !committed_delta.is_empty() && !committed_delta.ends_with("\n") && !words_buf.starts_with("\n") {
+                    committed_delta.push(" ")
+                }
+                committed_delta.push(words_buf)
+            } else if ev_type == "replace" {
+                replace_opt = .Some(words_buf)
+            } else if ev_type == "partial" {
+                open_str = open_buf
+                tail_str = tail_buf
+            }
+        }
+        true
+    } catch { _ => false }
+
+    (committed_delta, replace_opt, open_str, tail_str)
+}
+
+priv fn read_word_array(mut p: std.json.Pull) -> str fails { std.json.Bad } {
+    let out = ""
+    p.enter_array()?
+    while p.next_elem_kind()? is .Some(_) {
+        p.enter_object()?
+        let w_text = ""
+        let w_join = false
+        while p.next_field_key()? is .Some(k) {
+            if std.json.key_eq(k, "text") { w_text = p.read_str()? }
+            else if std.json.key_eq(k, "join") { w_join = p.read_bool()? }
+            else { p.skip_value()? }
+        }
+        if w_text == "\n" || w_text == "\n\n" {
+            out.push(w_text)
+        } else if !w_text.is_empty() {
+            if !out.is_empty() && !out.ends_with("\n") && !w_join {
+                out.push(" ")
+            }
+            out.push(w_text)
+        }
+    }
+    out
+}
+
+test "filler removal and custom word matching" {
+    assert remove_filler_words("um hello uh world", []) == "Hello world"
+    let fixed = apply_custom_words("Using tiny asr with kubernets", ["TinyASR", "Kubernetes"], 0.28)
+    assert fixed == "Using TinyASR with Kubernetes"
+}
+
+test "file json and session event parsing" {
+    let fj = r#"[[{"text":"Hello","start":0.1,"end":0.3,"join":false},{"text":"world.","start":0.3,"end":0.6,"join":false}]]"#
+    assert extract_text_from_file_json(fj) == "Hello world."
+
+    let sj = r#"[{"type":"partial","open":[{"text":"Hel","join":false}],"tail":[{"text":"lo","join":true}]},{"type":"commit","words":[{"text":"Done.","join":false}]}]"#
+    let (c, r, o, t) = parse_session_events(sj)
+    assert c == "Done."
+    assert r is .None
+    assert o == "Hel"
+    assert t == "lo"
+}

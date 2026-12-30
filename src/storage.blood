@@ -1,0 +1,282 @@
+namespace vox.storage
+
+
+@derive(sql.Row)
+priv struct HistoryRow {
+    pub id: i64
+    pub file_name: str
+    pub timestamp: i64
+    pub saved: i64
+    pub title: str
+    pub raw_text: str
+    pub cleaned_text: str
+    pub prompt_name: str
+    pub language: str
+    pub model_id: str
+    pub duration_secs: f64
+}
+
+pub struct AppPaths {
+    pub data_dir: str
+    pub models_dir: str
+    pub recordings_dir: str
+    pub sounds_dir: str
+    pub settings_path: str
+    pub db_path: str
+    pub log_path: str
+}
+
+pub fn resolve_paths() -> AppPaths needs { std.sys.Fs, vox.ffi.WinBridge } {
+    let buf: Vec<u8> = Vec.filled(1024, 0u8)
+    let len = vox.ffi.WinBridge.app_data_dir(mut buf.slice_mut(0, buf.len()))
+    let data_dir = if len > 0 { vox.ffi.buf_to_str(buf.view_of(), len) } else { ".vox_data" }
+    let models_dir = std.path.join(data_dir, "models")
+    let recordings_dir = std.path.join(data_dir, "recordings")
+    let sounds_dir = std.path.join(data_dir, "sounds")
+    let _ = std.sys.Fs.make_dir_all(data_dir) catch { _ => () }
+    let _ = std.sys.Fs.make_dir_all(models_dir) catch { _ => () }
+    let _ = std.sys.Fs.make_dir_all(recordings_dir) catch { _ => () }
+    let _ = std.sys.Fs.make_dir_all(sounds_dir) catch { _ => () }
+    AppPaths {
+        data_dir: data_dir.clone(),
+        models_dir,
+        recordings_dir,
+        sounds_dir,
+        settings_path: std.path.join(data_dir, "settings.json"),
+        db_path: std.path.join(data_dir, "history.db"),
+        log_path: std.path.join(data_dir, "vox.log"),
+    }
+}
+
+pub fn load_settings(paths: AppPaths) -> vox.types.AppSettings needs { std.sys.Fs } {
+    let def = vox.types.default_settings()
+    if !(std.sys.Fs.exists(paths.settings_path) catch { _ => false }) {
+        let _ = save_settings(paths, def) catch { _ => () }
+        return def
+    }
+    let text = std.sys.Fs.read_text(paths.settings_path) catch { _ => return def }
+    let parsed = std.json.decode<vox.types.AppSettings>(text) catch { _ => return def }
+    if parsed.post_process_prompts.is_empty() {
+        parsed.post_process_prompts = vox.types.default_prompts()
+    }
+    parsed
+}
+
+pub fn save_settings(paths: AppPaths, s: vox.types.AppSettings) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    let encoded = std.json.encode(s)
+    std.sys.Fs.write(paths.settings_path, std.bytes.of_str(encoded))?
+}
+
+pub fn init_history_db(paths: AppPaths) -> () needs { std.sys.Clock, std.sys.Fs, std.sys.Random } fails { sql.Error } {
+    provide { sql.sqlite.Open(paths.db_path, sql.sqlite.OpenOptions {}) } {
+        sql.exec_script(
+            """
+            CREATE TABLE IF NOT EXISTS transcription_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                file_name TEXT NOT NULL,
+                timestamp INTEGER NOT NULL,
+                saved INTEGER NOT NULL DEFAULT 0,
+                title TEXT NOT NULL,
+                raw_text TEXT NOT NULL,
+                cleaned_text TEXT NOT NULL DEFAULT '',
+                prompt_name TEXT NOT NULL DEFAULT '',
+                language TEXT NOT NULL DEFAULT '',
+                model_id TEXT NOT NULL DEFAULT '',
+                duration_secs REAL NOT NULL DEFAULT 0.0
+            );
+            """,
+        )?
+    }
+}
+
+pub fn list_history(paths: AppPaths) -> Vec<vox.types.HistoryEntry> needs { std.sys.Clock, std.sys.Fs, std.sys.Random } fails { sql.Error } {
+    provide { sql.sqlite.Open(paths.db_path, sql.sqlite.OpenOptions {}) } {
+        let rows = sql.query_as<HistoryRow>(
+            "SELECT id, file_name, timestamp, saved, title, raw_text, cleaned_text, prompt_name, language, model_id, duration_secs FROM transcription_history ORDER BY timestamp DESC, id DESC",
+            [],
+        )?
+        let out: Vec<vox.types.HistoryEntry> = []
+        for r in move rows {
+            out.push(vox.types.HistoryEntry {
+                id: r.id,
+                file_name: r.file_name,
+                timestamp: r.timestamp,
+                saved: r.saved != 0,
+                title: r.title,
+                raw_text: r.raw_text,
+                cleaned_text: r.cleaned_text,
+                prompt_name: r.prompt_name,
+                language: r.language,
+                model_id: r.model_id,
+                duration_secs: r.duration_secs,
+            })
+        }
+        out
+    }
+}
+
+pub fn insert_history(
+    paths: AppPaths,
+    settings: vox.types.AppSettings,
+    pcm_16k: [f32],
+    raw_text: str,
+    cleaned_text: str,
+    prompt_name: str,
+    language: str,
+    model_id: str,
+) -> vox.types.HistoryEntry needs { std.sys.Clock, std.sys.Fs, std.sys.Random } fails { sql.Error, std.sys.IoError, audio.Error } {
+    let now_s = std.sys.Clock.wall().ns / 1_000_000_000
+    let save_wav = !(settings.retention_period is .Never) && pcm_16k.len() > 0
+    let fname = if save_wav { "rec_$now_s.wav" } else { "" }
+    if save_wav {
+        let pcm16: Vec<i16> = Vec.with_capacity(pcm_16k.len())
+        for s in pcm_16k {
+            let scaled = (s * 32767.0).to_i64()
+            let clamped = if scaled > 32767 { 32767i16 } else if scaled < -32767 { -32767i16 } else { scaled.to_i16() }
+            pcm16.push(clamped)
+        }
+        let wav_bytes = audio.encode_wav_pcm16(pcm16.view_of(), 16000u32, 1u16)?
+        std.sys.Fs.write(std.path.join(paths.recordings_dir, fname), wav_bytes)?
+    }
+
+    let dur = pcm_16k.len().to_f64() / 16000.0
+    let title = "Clip #$now_s"
+    let inserted_id: i64 = provide { sql.sqlite.Open(paths.db_path, sql.sqlite.OpenOptions {}) } {
+        let row = sql.returning_one<HistoryRow>(
+            "INSERT INTO transcription_history(file_name, timestamp, saved, title, raw_text, cleaned_text, prompt_name, language, model_id, duration_secs) VALUES(?, ?, 0, ?, ?, ?, ?, ?, ?, ?) RETURNING id, file_name, timestamp, saved, title, raw_text, cleaned_text, prompt_name, language, model_id, duration_secs",
+            [
+                sql.text(fname),
+                sql.int(now_s),
+                sql.text(title),
+                sql.text(raw_text),
+                sql.text(cleaned_text),
+                sql.text(prompt_name),
+                sql.text(language),
+                sql.text(model_id),
+                sql.real(dur),
+            ],
+        )?
+        prune_retention_inner(paths, settings, now_s)?
+        row.id
+    }
+
+    vox.types.HistoryEntry {
+        id: inserted_id,
+        file_name: fname,
+        timestamp: now_s,
+        saved: false,
+        title,
+        raw_text: raw_text.clone(),
+        cleaned_text: cleaned_text.clone(),
+        prompt_name: prompt_name.clone(),
+        language: language.clone(),
+        model_id: model_id.clone(),
+        duration_secs: dur,
+    }
+}
+
+priv fn prune_retention_inner(paths: AppPaths, settings: vox.types.AppSettings, now_s: i64) -> () needs { sql.Db, std.sys.Fs } fails { sql.Error } {
+    if settings.history_limit > 0 {
+        let old = sql.query_as<HistoryRow>(
+            "SELECT id, file_name, timestamp, saved, title, raw_text, cleaned_text, prompt_name, language, model_id, duration_secs FROM transcription_history WHERE saved = 0 ORDER BY timestamp DESC, id DESC LIMIT -1 OFFSET ?",
+            [sql.int(settings.history_limit.to_i64())],
+        )?
+        for row in old {
+            if !row.file_name.is_empty() {
+                let _ = std.sys.Fs.remove(std.path.join(paths.recordings_dir, row.file_name)) catch { _ => () }
+            }
+            let _ = sql.exec("DELETE FROM transcription_history WHERE id = ?", [sql.int(row.id)]) catch { _ => 0i64 }
+        }
+    }
+
+    let max_age: Option<i64> = match settings.retention_period {
+        .Never => .Some(0i64),
+        .PreserveLimit => .None,
+        .Days3 => .Some(3i64 * 86400i64),
+        .Weeks2 => .Some(14i64 * 86400i64),
+        .Months3 => .Some(90i64 * 86400i64),
+    }
+    if max_age is .Some(secs) {
+        let cutoff = now_s - secs
+        let stale = sql.query_as<HistoryRow>(
+            "SELECT id, file_name, timestamp, saved, title, raw_text, cleaned_text, prompt_name, language, model_id, duration_secs FROM transcription_history WHERE saved = 0 AND file_name != '' AND timestamp < ?",
+            [sql.int(cutoff)],
+        )?
+        for row in stale {
+            let _ = std.sys.Fs.remove(std.path.join(paths.recordings_dir, row.file_name)) catch { _ => () }
+            let _ = sql.exec("UPDATE transcription_history SET file_name = '' WHERE id = ?", [sql.int(row.id)]) catch { _ => 0i64 }
+        }
+    }
+}
+
+pub fn toggle_history_saved(paths: AppPaths, id: i64) -> () needs { std.sys.Clock, std.sys.Fs, std.sys.Random } fails { sql.Error } {
+    provide { sql.sqlite.Open(paths.db_path, sql.sqlite.OpenOptions {}) } {
+        let _ = sql.exec("UPDATE transcription_history SET saved = CASE WHEN saved = 0 THEN 1 ELSE 0 END WHERE id = ?", [sql.int(id)])?
+    }
+}
+
+pub fn update_history_cleaned(paths: AppPaths, id: i64, cleaned: str, prompt_name: str) -> () needs { std.sys.Clock, std.sys.Fs, std.sys.Random } fails { sql.Error } {
+    provide { sql.sqlite.Open(paths.db_path, sql.sqlite.OpenOptions {}) } {
+        let _ = sql.exec(
+            "UPDATE transcription_history SET cleaned_text = ?, prompt_name = ? WHERE id = ?",
+            [sql.text(cleaned), sql.text(prompt_name), sql.int(id)],
+        )?
+    }
+}
+
+pub fn delete_history_entry(paths: AppPaths, id: i64) -> () needs { std.sys.Clock, std.sys.Fs, std.sys.Random } fails { sql.Error } {
+    provide { sql.sqlite.Open(paths.db_path, sql.sqlite.OpenOptions {}) } {
+        let rows = sql.query_as<HistoryRow>(
+            "SELECT id, file_name, timestamp, saved, title, raw_text, cleaned_text, prompt_name, language, model_id, duration_secs FROM transcription_history WHERE id = ?",
+            [sql.int(id)],
+        )?
+        for r in move rows {
+            if !r.file_name.is_empty() {
+                let _ = std.sys.Fs.remove(std.path.join(paths.recordings_dir, r.file_name)) catch { _ => () }
+            }
+        }
+        let _ = sql.exec("DELETE FROM transcription_history WHERE id = ?", [sql.int(id)])?
+    }
+}
+
+pub fn clear_unsaved_history(paths: AppPaths) -> () needs { std.sys.Clock, std.sys.Fs, std.sys.Random } fails { sql.Error } {
+    provide { sql.sqlite.Open(paths.db_path, sql.sqlite.OpenOptions {}) } {
+        let rows = sql.query_as<HistoryRow>(
+            "SELECT id, file_name, timestamp, saved, title, raw_text, cleaned_text, prompt_name, language, model_id, duration_secs FROM transcription_history WHERE saved = 0",
+            [],
+        )?
+        for r in move rows {
+            if !r.file_name.is_empty() {
+                let _ = std.sys.Fs.remove(std.path.join(paths.recordings_dir, r.file_name)) catch { _ => () }
+            }
+        }
+        let _ = sql.exec("DELETE FROM transcription_history WHERE saved = 0", [])?
+    }
+}
+
+pub fn model_file_path(paths: AppPaths, model_id: str) -> str {
+    std.path.join(paths.models_dir, "$model_id.tzf")
+}
+
+pub fn is_model_installed(paths: AppPaths, model_id: str) -> bool needs { std.sys.Fs } {
+    std.sys.Fs.exists(model_file_path(paths, model_id)) catch { _ => false }
+}
+
+pub fn shared_asset_path(paths: AppPaths, asset: vox.types.SharedAsset) -> str {
+    std.path.join(paths.models_dir, asset.filename)
+}
+
+pub fn is_shared_asset_installed(paths: AppPaths, asset: vox.types.SharedAsset) -> bool needs { std.sys.Fs } {
+    std.sys.Fs.exists(shared_asset_path(paths, asset)) catch { _ => false }
+}
+
+pub fn download_and_gunzip(url: str, dest_path: str) -> () needs { http.Client, std.sys.Fs } fails { http.ClientError, std.sys.IoError, std.compress.gzip.Error } {
+    let req = http.ClientRequest.get(url)
+        .with_max_response_bytes(96 * 1024 * 1024)
+        .with_timeout(http.ClientTimeout { total_ms: 300_000 })
+    let resp = http.execute_with_redirects(req, http.RedirectConfig {})?.filter_status_ok()?
+    let plain = std.compress.gzip.decompress(resp.body.view_of(), 128u64 * 1024u64 * 1024u64)?
+    let tmp = "$dest_path.part"
+    std.sys.Fs.write(tmp, plain)?
+    std.sys.Fs.rename(tmp, dest_path)?
+}

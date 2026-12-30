@@ -1,0 +1,152 @@
+namespace vox.llm
+
+
+priv fn strip_invisible(s: str) -> str {
+    s.replace("\u{200B}", "")
+        .replace("\u{200C}", "")
+        .replace("\u{200D}", "")
+        .replace("\u{FEFF}", "")
+}
+
+priv fn strip_think_block(s: str) -> str {
+    let trimmed = s.trim()
+    if trimmed.starts_with("<think>") {
+        let close_pos = trimmed.find("</think>") catch { NotFound {} => return trimmed }
+        return trimmed[(close_pos + 8)..trimmed.len()].trim()
+    }
+    trimmed
+}
+
+@derive(std.Json)
+priv struct ChatMsg {
+    pub role: str
+    pub content: str
+}
+
+@derive(std.Json)
+priv struct OpenAiReq {
+    pub model: str
+    pub temperature: f64
+    pub messages: Vec<ChatMsg>
+}
+
+@derive(std.Json)
+priv struct AnthropicReq {
+    pub model: str
+    pub max_tokens: u64
+    pub system: str
+    pub messages: Vec<ChatMsg>
+}
+
+@derive(std.Json)
+priv struct ModelEntry { pub id: str = "", pub name: str = "" }
+@derive(std.Json)
+priv struct ModelsResp { pub data: Vec<ModelEntry> = [], pub models: Vec<ModelEntry> = [] }
+@derive(std.Json)
+priv struct OpenAiMsgResp { pub content: str = "" }
+@derive(std.Json)
+priv struct OpenAiChoiceResp { pub message: OpenAiMsgResp = OpenAiMsgResp {} }
+@derive(std.Json)
+priv struct OpenAiResp { pub choices: Vec<OpenAiChoiceResp> = [] }
+@derive(std.Json)
+priv struct AnthropicBlockResp { pub text: str = "" }
+@derive(std.Json)
+priv struct AnthropicResp { pub content: Vec<AnthropicBlockResp> = [] }
+
+priv fn with_hdr_safe(move req: http.ClientRequest, k: str, v: str) -> http.ClientRequest {
+    let backup = req.clone()
+    req.with_header(k, v) catch { _ => backup }
+}
+
+pub fn fetch_models(provider: vox.types.LlmProvider, api_key: str) -> Vec<str> needs { http.Client } fails { http.ClientError, std.json.Bad } {
+    let base = if provider.base_url.ends_with("/") {
+        provider.base_url[0..(provider.base_url.len() - 1)].clone()
+    } else {
+        provider.base_url.clone()
+    }
+    let req = http.ClientRequest.get("$base/models")
+        .with_timeout(http.ClientTimeout { total_ms: 20_000 })
+    if provider.api_format == "anthropic" {
+        if !api_key.trim().is_empty() {
+            req = with_hdr_safe(move req, "x-api-key", api_key.trim())
+            req = with_hdr_safe(move req, "anthropic-version", "2023-06-01")
+        }
+    } else if !api_key.trim().is_empty() {
+        req = with_hdr_safe(move req, "Authorization", "Bearer ${api_key.trim()}")
+    }
+
+    let resp = http.Client.execute(req)?.filter_status_ok()?
+    let parsed = std.json.decode_bytes<ModelsResp>(resp.body.view_of())?
+    let out: Vec<str> = []
+    for item in parsed.data {
+        let picked = if !item.id.is_empty() { item.id.clone() } else { item.name.clone() }
+        if !picked.is_empty() && !out.contains(picked) { out.push(picked) }
+    }
+    for item in parsed.models {
+        let picked = if !item.id.is_empty() { item.id.clone() } else { item.name.clone() }
+        if !picked.is_empty() && !out.contains(picked) { out.push(picked) }
+    }
+    out.sort()
+    out
+}
+
+pub fn post_process(
+    provider: vox.types.LlmProvider,
+    api_key: str,
+    model: str,
+    prompt_template: str,
+    transcript: str,
+) -> str needs { http.Client } fails { http.ClientError, std.json.Bad } {
+    if transcript.trim().is_empty() { return "" }
+    let sys_prompt = prompt_template.replace("$${output}", "").trim()
+    let base = if provider.base_url.ends_with("/") {
+        provider.base_url[0..(provider.base_url.len() - 1)].clone()
+    } else {
+        provider.base_url.clone()
+    }
+
+    let raw_reply = if provider.api_format == "anthropic" {
+        let payload = AnthropicReq {
+            model: model.clone(),
+            max_tokens: 4096u64,
+            system: sys_prompt,
+            messages: [ChatMsg { role: "user", content: transcript.clone() }],
+        }
+        let body = std.json.encode(payload)
+        let req = http.ClientRequest.post("$base/messages")
+            .with_json_body(body)
+            .with_timeout(http.ClientTimeout { total_ms: 60_000 })
+        req = with_hdr_safe(move req, "x-api-key", api_key.trim())
+        req = with_hdr_safe(move req, "anthropic-version", "2023-06-01")
+        let resp = http.Client.execute(req)?.filter_status_ok()?
+        let parsed = std.json.decode_bytes<AnthropicResp>(resp.body.view_of())?
+        if parsed.content.is_empty() { "" } else { parsed.content[0].text.clone() }
+    } else {
+        let payload = OpenAiReq {
+            model: model.clone(),
+            temperature: 0.1,
+            messages: [
+                ChatMsg { role: "system", content: sys_prompt },
+                ChatMsg { role: "user", content: transcript.clone() },
+            ],
+        }
+        let body = std.json.encode(payload)
+        let req = http.ClientRequest.post("$base/chat/completions")
+            .with_json_body(body)
+            .with_timeout(http.ClientTimeout { total_ms: 60_000 })
+        if !api_key.trim().is_empty() {
+            req = with_hdr_safe(move req, "Authorization", "Bearer ${api_key.trim()}")
+        }
+        let resp = http.Client.execute(req)?.filter_status_ok()?
+        let parsed = std.json.decode_bytes<OpenAiResp>(resp.body.view_of())?
+        if parsed.choices.is_empty() { "" } else { parsed.choices[0].message.content.clone() }
+    }
+
+    let cleaned = strip_invisible(strip_think_block(raw_reply)).trim()
+    if cleaned.is_empty() { transcript.clone() } else { cleaned }
+}
+
+test "strips think block and invisible chars" {
+    let s = "<think>reasoning</think>\n\u{200B}Hello world."
+    assert strip_invisible(strip_think_block(s)) == "Hello world."
+}
