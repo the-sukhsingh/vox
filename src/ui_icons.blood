@@ -694,3 +694,59 @@ pub fn draw_acoustic_visualizer<Msg>(
         }
     }
 }
+
+/// Pulsing status jewel: solid core plus a breathing ring while `pulse` is set.
+pub fn draw_pulse_dot<Msg>(mut v: ui.View<Msg>, key: str, col: ui.Color, size: f32, pulse: bool) {
+    v.canvas_static(key, ui.Size.new(size, size)) { mut c =>
+        let mid = size * 0.5
+        let core = ui.canvas.StrokeStyle { width: size * 0.5, ink: col, caps: ui.CAP_ROUND }
+        c.line(ui.canvas.Pt.new(mid, mid), ui.canvas.Pt.new(mid + 0.01, mid), core)
+        let drift: ui.canvas.Drift = if pulse { .Breathe { period_ns: 1_400_000_000u64, low: 0.1 } } else { .Still }
+        let ring = ui.canvas.StrokeStyle { width: 1.4, ink: col.with_alpha(0.55), caps: ui.CAP_ROUND, drift }
+        c.arc(ui.canvas.Pt.new(mid, mid), size * 0.5 - 1.0, 0.0, 6.28318, ring)
+    }
+}
+
+/// Smooth 9-bar voice meter for the notch: critically-damped GLIDE springs, mirrored from the centre.
+pub fn draw_notch_eq<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    bars16: [f32; 16],
+    phase: vox.engine.DictationPhase,
+    col: ui.Color,
+    w: f32,
+    h: f32,
+) {
+    let d0 = v.spring("${key}_0", bars16[2], motion.GLIDE)
+    let d1 = v.spring("${key}_1", bars16[4], motion.GLIDE)
+    let d2 = v.spring("${key}_2", bars16[6], motion.GLIDE)
+    let d3 = v.spring("${key}_3", bars16[8], motion.GLIDE)
+    let d4 = v.spring("${key}_4", bars16[10], motion.GLIDE)
+    let vals: [f32; 5] = [d4, d3, d2, d1, d0]
+    let env: [f32; 5] = [0.55, 0.75, 1.0, 0.8, 0.6]
+    let is_rec = phase is .Recording
+    let is_busy = (phase is .Transcribing) || (phase is .PostProcessing)
+
+    v.canvas_static(key, ui.Size.new(w, h)) { mut c =>
+        let cy = h * 0.5
+        let step = w / 5.0
+        let bw: f32 = 3.2
+        let max_half = h * 0.5 - 1.6
+        for i in 0..5u64 {
+            let x = (i.to_f32() + 0.5) * step
+            let lvl = if is_rec {
+                let s = vals[i] * env[i] * 1.5
+                if s < 0.12 { 0.12 } else if s > 1.0 { 1.0 } else { s }
+            } else if is_busy { 0.45 * env[i] } else { 0.12 }
+            let half = 1.5 + lvl * (max_half - 1.5)
+            let drift: ui.canvas.Drift = if is_busy { .Breathe { period_ns: 1_100_000_000u64, low: 0.3 } } else { .Still }
+            let st = ui.canvas.StrokeStyle {
+                width: bw,
+                ink: if is_rec || is_busy { col } else { col.with_alpha(0.5) },
+                caps: ui.CAP_ROUND,
+                drift,
+            }
+            c.line(ui.canvas.Pt.new(x, cy - half), ui.canvas.Pt.new(x, cy + half), st)
+        }
+    }
+}

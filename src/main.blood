@@ -851,8 +851,8 @@ pub fn main() -> u8 {
                     sh.on_close(if s.settings.show_tray_icon { .HideMainWindow } else { .QuitApp })
                     let show_hud = !(s.settings.overlay_style is .Hidden) && !(s.phase is .Idle)
                     let is_cap_hud = (s.settings.overlay_style is .LiveCaption) && (s.phase is .Recording)
-                    let hud_w: f32 = if is_cap_hud { 404.0 } else { 248.0 }
-                    let hud_h: f32 = if is_cap_hud { 100.0 } else { 60.0 }
+                    let hud_w: f32 = if is_cap_hud { 380.0 } else { 196.0 }
+                    let hud_h: f32 = if is_cap_hud { 88.0 } else { 40.0 }
                     let hud_x: f32 = s.work_x + (s.work_w - hud_w) * 0.5
                     let hud_y: f32 = if s.settings.overlay_pos is .Top {
                         s.work_y + 6.0
