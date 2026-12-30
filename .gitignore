@@ -6,3 +6,4 @@ scratch/
 *.log
 .blood/
 package.lock
+dist/
