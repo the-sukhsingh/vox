@@ -70,11 +70,16 @@ void wt_tray_set_state(int32_t state, int32_t visible);
 int32_t wt_tray_poll_event(void);
 void wt_tray_shutdown(void);
 
-int32_t wt_set_autostart(int32_t enable, const char *exe_path);
+int32_t wt_set_autostart(int32_t enable, const char *exe_path, int32_t start_hidden);
 int32_t wt_app_data_dir(char *out_buf, size_t out_cap);
 int32_t wt_open_folder(const char *path);
 int32_t wt_run_shell_cmd(const char *script_path, const char *stdin_text);
 int32_t wt_pick_file(const char *title, const char *filter_pattern, char *out_buf, size_t out_cap);
+
+int32_t wt_instance_acquire_or_signal(int32_t signal_show);
+int32_t wt_instance_poll_show(void);
+void wt_focus_main_window(void);
+void wt_instance_release(void);
 
 /* Streaming HTTPS downloader with live progress via WinHTTP */
 int32_t wt_dl_to_file(const char *url, const char *dest_path);

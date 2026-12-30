@@ -877,14 +877,14 @@ static int32_t g_tray_event = 0;
 
 static LRESULT CALLBACK tray_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_TRAY_CB) {
-        if (lp == WM_LBUTTONUP) {
+        if (lp == WM_LBUTTONUP || lp == WM_LBUTTONDBLCLK) {
             g_tray_event = 2; /* show window */
         } else if (lp == WM_RBUTTONUP) {
             HMENU menu = CreatePopupMenu();
+            AppendMenuW(menu, MF_STRING, 2, L"Open Vox \x2014 TinyASR Studio");
             AppendMenuW(menu, MF_STRING, 1, L"Start / Stop Dictation");
-            AppendMenuW(menu, MF_STRING, 2, L"Open Handy TinyASR");
             AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
-            AppendMenuW(menu, MF_STRING, 3, L"Quit");
+            AppendMenuW(menu, MF_STRING, 3, L"Quit Vox");
             POINT pt;
             GetCursorPos(&pt);
             SetForegroundWindow(hwnd);
@@ -903,9 +903,9 @@ int32_t wt_tray_init(int32_t visible) {
         memset(&wc, 0, sizeof(wc));
         wc.lpfnWndProc = tray_wnd_proc;
         wc.hInstance = GetModuleHandleW(NULL);
-        wc.lpszClassName = L"HandyTinyASRTrayCls";
+        wc.lpszClassName = L"VoxTinyASRTrayCls";
         RegisterClassW(&wc);
-        g_tray_hwnd = CreateWindowExW(0, wc.lpszClassName, L"HandyTray", 0, 0, 0, 0, 0,
+        g_tray_hwnd = CreateWindowExW(0, wc.lpszClassName, L"VoxTray", 0, 0, 0, 0, 0,
                                       HWND_MESSAGE, NULL, wc.hInstance, NULL);
     }
     memset(&g_nid, 0, sizeof(g_nid));
@@ -915,7 +915,7 @@ int32_t wt_tray_init(int32_t visible) {
     g_nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
     g_nid.uCallbackMessage = WM_TRAY_CB;
     g_nid.hIcon = LoadIconW(NULL, MAKEINTRESOURCEW(32512));
-    wcscpy_s(g_nid.szTip, 128, L"Handy TinyASR (Ready)");
+    wcscpy_s(g_nid.szTip, 128, L"Vox \x2014 TinyASR Studio (Ready)");
     if (visible && !g_tray_added) {
         Shell_NotifyIconW(NIM_ADD, &g_nid);
         g_tray_added = 1;
@@ -932,9 +932,9 @@ void wt_tray_set_state(int32_t state, int32_t visible) {
         }
         return;
     }
-    if (state == 1) wcscpy_s(g_nid.szTip, 128, L"Handy TinyASR (Recording...)");
-    else if (state == 2) wcscpy_s(g_nid.szTip, 128, L"Handy TinyASR (Transcribing...)");
-    else wcscpy_s(g_nid.szTip, 128, L"Handy TinyASR (Ready)");
+    if (state == 1) wcscpy_s(g_nid.szTip, 128, L"Vox \x2014 TinyASR Studio (Recording...)");
+    else if (state == 2) wcscpy_s(g_nid.szTip, 128, L"Vox \x2014 TinyASR Studio (Transcribing...)");
+    else wcscpy_s(g_nid.szTip, 128, L"Vox \x2014 TinyASR Studio (Ready)");
 
     if (!g_tray_added) {
         Shell_NotifyIconW(NIM_ADD, &g_nid);
@@ -966,7 +966,7 @@ void wt_tray_shutdown(void) {
     }
 }
 
-int32_t wt_set_autostart(int32_t enable, const char *exe_path) {
+int32_t wt_set_autostart(int32_t enable, const char *exe_path, int32_t start_hidden) {
     HKEY key = NULL;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run",
                       0, KEY_SET_VALUE, &key) != ERROR_SUCCESS) {
@@ -977,7 +977,11 @@ int32_t wt_set_autostart(int32_t enable, const char *exe_path) {
         wchar_t wcmd[MAX_PATH + 32];
         wchar_t wexe[MAX_PATH];
         utf8_to_wide(exe_path, wexe, MAX_PATH);
-        swprintf(wcmd, MAX_PATH + 32, L"\"%ls\" --start-hidden", wexe);
+        if (start_hidden) {
+            swprintf(wcmd, MAX_PATH + 32, L"\"%ls\" --start-hidden", wexe);
+        } else {
+            swprintf(wcmd, MAX_PATH + 32, L"\"%ls\"", wexe);
+        }
         rc = RegSetValueExW(key, L"HandyTinyASR", 0, REG_SZ, (const BYTE *)wcmd,
                             (DWORD)((wcslen(wcmd) + 1) * sizeof(wchar_t)));
     } else {
@@ -986,6 +990,55 @@ int32_t wt_set_autostart(int32_t enable, const char *exe_path) {
     }
     RegCloseKey(key);
     return (rc == ERROR_SUCCESS) ? 0 : -1;
+}
+
+static HANDLE g_instance_mutex = NULL;
+static HANDLE g_show_event = NULL;
+
+void wt_focus_main_window(void) {
+    HWND hw = FindWindowW(NULL, L"Vox \x2014 TinyASR Studio");
+    if (hw) {
+        if (IsIconic(hw)) {
+            ShowWindow(hw, SW_RESTORE);
+        } else {
+            ShowWindow(hw, SW_SHOW);
+        }
+        SetForegroundWindow(hw);
+    }
+}
+
+int32_t wt_instance_acquire_or_signal(int32_t signal_show) {
+    HANDLE ev = CreateEventW(NULL, FALSE, FALSE, L"Local\\VoxTinyASR_ShowWindowEvent");
+    HANDLE mtx = CreateMutexW(NULL, FALSE, L"Local\\VoxTinyASR_SingleInstanceMutex");
+    DWORD err = GetLastError();
+    if (mtx && err == ERROR_ALREADY_EXISTS) {
+        if (signal_show && ev) {
+            SetEvent(ev);
+            wt_focus_main_window();
+        }
+        if (ev) CloseHandle(ev);
+        CloseHandle(mtx);
+        return 0;
+    }
+    g_show_event = ev;
+    g_instance_mutex = mtx;
+    return 1;
+}
+
+int32_t wt_instance_poll_show(void) {
+    if (!g_show_event) return 0;
+    return (WaitForSingleObject(g_show_event, 0) == WAIT_OBJECT_0) ? 1 : 0;
+}
+
+void wt_instance_release(void) {
+    if (g_show_event) {
+        CloseHandle(g_show_event);
+        g_show_event = NULL;
+    }
+    if (g_instance_mutex) {
+        CloseHandle(g_instance_mutex);
+        g_instance_mutex = NULL;
+    }
 }
 
 int32_t wt_app_data_dir(char *out_buf, size_t out_cap) {
