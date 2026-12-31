@@ -34,6 +34,8 @@ Package {
                 "tinyasr"
             ]
             lib_dirs: ["native/tinyasr/lib"]
+            // Link as a GUI app so Windows doesn't open a console window on launch.
+            ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"]
         }
     }
 }
