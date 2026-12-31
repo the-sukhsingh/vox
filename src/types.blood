@@ -171,7 +171,7 @@ pub struct AppSettings {
     pub start_hidden: bool = false
     pub autostart_enabled: bool = false
     pub show_tray_icon: bool = true
-    pub ui_theme: UiTheme = .Dark
+    pub ui_theme: UiTheme = .Light
     pub debug_mode: bool = false
 }
 

@@ -328,10 +328,6 @@ priv fn handle_msg(
             if st.phase is .Recording { vox.engine.stop_and_deliver(mut st) } else { vox.engine.start_recording(mut st, post_process) }
         }
         .CancelDictate => vox.engine.cancel_recording(mut st),
-        .ToggleTheme => {
-            st.settings.ui_theme = if st.settings.ui_theme is .Dark { .Light } else { .Dark }
-            persist(st)
-        }
         .SaveSettings => persist(st),
 
         .UpdateScratchpad { change } => { let cur = st.scratchpad_text.clone(); st.scratchpad_text = vox.engine.field_edit(mut st, "scratch_edit", cur, change) },

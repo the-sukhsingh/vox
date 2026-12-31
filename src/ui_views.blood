@@ -10,7 +10,6 @@ pub enum Msg {
     SelectTab { tab_ix: u64 }
     ToggleDictate { post_process: bool }
     CancelDictate
-    ToggleTheme
     SaveSettings
 
     // Studio, Quick Deck & Composer
@@ -121,11 +120,9 @@ pub enum Msg {
     QuitApp
 }
 
+/// The app is light-only; the saved `ui_theme` setting is ignored.
 pub fn app_theme(s: vox.engine.AppState) -> ui.tokens.Theme {
-    match s.settings.ui_theme {
-        .Dark => .Dark,
-        .Light => .Light,
-    }
+    .Light
 }
 
 pub fn draw_window(win: WinId, st: vox.engine.AppState, mut v: ui.View<Msg>) {
@@ -382,21 +379,11 @@ priv fn draw_console_rail(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mut
             }
         }
 
-        // 4. Console Footer (Global Shortcut Pill + Theme Toggle)
+        // 4. Console Footer (Global Shortcut Pill)
         vox.ui_theme.hairline(mut v, pal, "f_div")
         v.row("rail_foot", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
             vox.ui_theme.keycaps(mut v, pal, "f_hk", st.settings.shortcut_transcribe)
             v.spacer("fsp", .Fill, .Hug)
-            vox.ui_theme.btn(
-                mut v,
-                pal,
-                "theme_btn",
-                .Some(if pal.is_dark { .Sun } else { .Moon }),
-                if pal.is_dark { "Light" } else { "Dark" },
-                .Ghost,
-                .Sm,
-                .ToggleTheme,
-            )
         }
     }
 }
