@@ -46,6 +46,10 @@ pub struct AppState {
     pub history_search: str = ""
     pub history_filter: u64 = 0u64 // 0=All, 1=Pinned
     pub history_raw_id: i64 = -1i64
+    pub history_limit_draft: str = "50"
+    pub usage_events: Vec<vox.types.UsageEvent> = []
+    pub analytics_range: u64 = 3u64 // 0=24h, 1=7d, 2=30d, 3=All
+    pub now_s: i64 = 0i64
     pub model_search: str = ""
     pub model_filter: u64 = 1u64 // 0=All, 1=Recommended, 2=Installed
     pub system_subtab: u64 = 0u64 // 0=Shortcuts, 1=Audio & HUD, 2=Engine, 3=Storage & Logs
@@ -84,9 +88,11 @@ pub struct AppState {
 }
 
 pub fn new_state(move paths: vox.storage.AppPaths, settings: vox.types.AppSettings, start_hidden: bool) -> AppState {
+    let lim_str = "${settings.history_limit}"
     let st = AppState {
         paths,
         settings: settings.clone(),
+        history_limit_draft: lim_str,
         show_window: !start_hidden,
         onboarding_langs: if settings.spoken_languages.is_empty() { ["en"] } else { settings.spoken_languages.clone() },
     }
@@ -419,6 +425,7 @@ priv fn apply_session_json(mut st: AppState, jstr: str) {
 
 pub fn stop_and_deliver(mut st: AppState) needs { http.Client, std.sys.Clock, std.sys.Fs, std.sys.Random, vox.ffi.WinBridge } {
     if !(st.phase is .Recording) { return }
+    let proc_start_ns = std.sys.Clock.wall().ns
     st.phase = .Transcribing
     st.status_msg = "Finalizing..."
 
@@ -507,13 +514,20 @@ pub fn stop_and_deliver(mut st: AppState) needs { http.Client, std.sys.Clock, st
     st.scratchpad_text = final_text.clone()
     deliver_text(st.settings, final_text)
 
+    let proc_ns = std.sys.Clock.wall().ns - proc_start_ns
+    let proc_secs = if proc_ns > 0i64 { proc_ns.to_f64() / 1_000_000_000.0 } else { 0.0 }
+    let live_dur_secs = st.recorded_pcm.len().to_f64() / 16000.0
+    let metric_txt = if !ai_cleaned.is_empty() { ai_cleaned.clone() } else { cleaned.clone() }
+    let word_cnt = vox.ui_theme.count_words(metric_txt)
+    let char_cnt = metric_txt.len()
+
     let entry_res = try {
         Option.Some(vox.storage.insert_history(
             st.paths,
             st.settings,
             st.recorded_pcm.view_of(),
             cleaned,
-            ai_cleaned,
+            ai_cleaned.clone(),
             used_prompt,
             st.session_lang,
             st.loaded_model_id,
@@ -525,7 +539,19 @@ pub fn stop_and_deliver(mut st: AppState) needs { http.Client, std.sys.Clock, st
         }
     }
     let _ = entry_res
+    let _ = vox.storage.record_usage(
+        st.paths,
+        "live",
+        live_dur_secs,
+        proc_secs,
+        word_cnt,
+        char_cnt,
+        !ai_cleaned.is_empty(),
+        st.session_lang,
+        st.loaded_model_id,
+    ) catch { _ => vox.types.UsageEvent { id: 0i64, timestamp: 0i64, source: "live", duration_secs: 0.0, processing_secs: 0.0, words: 0u64, chars: 0u64, ai_polished: false, language: "", model_id: "" } }
     st.history = vox.storage.list_history(st.paths) catch { _ => st.history.clone() }
+    st.usage_events = vox.storage.list_usage_events(st.paths) catch { _ => st.usage_events.clone() }
 
     if st.settings.unload_timeout is .Immediately {
         unload_engine(mut st)
@@ -619,6 +645,7 @@ pub fn deliver_text(settings: vox.types.AppSettings, text: str) needs { vox.ffi.
 
 pub fn transcribe_file(mut st: AppState, file_path: str, model_override: Option<str>) -> Option<vox.types.HistoryEntry> needs { http.Client, std.sys.Clock, std.sys.Fs, std.sys.Random, vox.ffi.WinBridge } {
     if !ensure_engine_loaded(mut st, model_override) { return .None }
+    let proc_start_ns = std.sys.Clock.wall().ns
     let max_samples: u64 = 16000u64 * 600u64 // up to 10 min per batch buffer
     let pcm_buf: Vec<f32> = Vec.filled(max_samples, 0.0)
     let decoded_n = provide { std.mem.Arena } {
@@ -671,10 +698,30 @@ pub fn transcribe_file(mut st: AppState, file_path: str, model_override: Option<
         ai_cleaned = ai
         prompt_name = pn
     }
-    st.scratchpad_text = if !ai_cleaned.is_empty() { ai_cleaned.clone() } else { cleaned.clone() }
+    let proc_ns = std.sys.Clock.wall().ns - proc_start_ns
+    let proc_secs = if proc_ns > 0i64 { proc_ns.to_f64() / 1_000_000_000.0 } else { 0.0 }
+    let file_dur_secs = pcm_slice.len().to_f64() / 16000.0
+    let metric_txt = if !ai_cleaned.is_empty() { ai_cleaned.clone() } else { cleaned.clone() }
+    let word_cnt = vox.ui_theme.count_words(metric_txt)
+    let char_cnt = metric_txt.len()
+    st.scratchpad_text = metric_txt
     let entry_opt = try {
-        .Some(vox.storage.insert_history(st.paths, st.settings, pcm_slice, cleaned, ai_cleaned, prompt_name, lang, st.loaded_model_id)?)
+        .Some(vox.storage.insert_history(st.paths, st.settings, pcm_slice, cleaned, ai_cleaned.clone(), prompt_name, lang, st.loaded_model_id)?)
     } catch { _ => .None }
+    if word_cnt > 0u64 {
+        let _ = vox.storage.record_usage(
+            st.paths,
+            "file",
+            file_dur_secs,
+            proc_secs,
+            word_cnt,
+            char_cnt,
+            !ai_cleaned.is_empty(),
+            lang,
+            st.loaded_model_id,
+        ) catch { _ => vox.types.UsageEvent { id: 0i64, timestamp: 0i64, source: "file", duration_secs: 0.0, processing_secs: 0.0, words: 0u64, chars: 0u64, ai_polished: false, language: "", model_id: "" } }
+        st.usage_events = vox.storage.list_usage_events(st.paths) catch { _ => st.usage_events.clone() }
+    }
     st.history = vox.storage.list_history(st.paths) catch { _ => st.history.clone() }
     st.status_msg = "Transcribed file ($lang)"
     entry_opt
@@ -735,4 +782,196 @@ pub fn expire_flash(mut st: AppState) needs { std.sys.Clock } {
     if !st.flash_key.is_empty() && std.sys.Clock.wall().ns >= st.flash_until_ns {
         st.flash_key = ""
     }
+}
+
+pub fn compute_analytics(
+    events: [vox.types.UsageEvent],
+    range_ix: u64,
+    typing_wpm: u32,
+    now_s: i64,
+) -> vox.types.AnalyticsSummary {
+    let wpm_f: f64 = if typing_wpm < 10u32 { 40.0 } else { typing_wpm.to_f64() }
+    let cutoff: i64 = match range_ix {
+        0u64 => now_s - 86400i64,
+        1u64 => now_s - 7i64 * 86400i64,
+        2u64 => now_s - 30i64 * 86400i64,
+        _ => 0i64,
+    }
+
+    let sessions: u64 = 0u64
+    let live_sessions: u64 = 0u64
+    let file_sessions: u64 = 0u64
+    let ai_sessions: u64 = 0u64
+    let words: u64 = 0u64
+    let chars: u64 = 0u64
+    let speaking_secs: f64 = 0.0
+    let file_audio_secs: f64 = 0.0
+    let processing_secs: f64 = 0.0
+    let live_words: u64 = 0u64
+
+    let day_keys: Vec<i64> = []
+    let lang_stats: Vec<vox.types.LangStat> = []
+
+    // 7 rolling 24h buckets: index 0 = 6d ago, index 6 = Today (last 24h)
+    let daily_sessions: [u64; 7] = [0u64, 0u64, 0u64, 0u64, 0u64, 0u64, 0u64]
+    let daily_words: [u64; 7] = [0u64, 0u64, 0u64, 0u64, 0u64, 0u64, 0u64]
+    let daily_vox_s: [f64; 7] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+
+    for ev in events {
+        let age = now_s - ev.timestamp
+        if age >= 0i64 && age < 7i64 * 86400i64 {
+            let bucket_rev = (age / 86400i64).to_u64()
+            let b_ix = if bucket_rev < 7u64 { 6u64 - bucket_rev } else { 0u64 }
+            daily_sessions[b_ix] += 1u64
+            daily_words[b_ix] += ev.words
+            let active_s = if ev.source == "file" { ev.processing_secs } else { ev.duration_secs + ev.processing_secs }
+            daily_vox_s[b_ix] += active_s
+        }
+
+        if range_ix != 3u64 && ev.timestamp < cutoff { continue }
+
+        sessions += 1u64
+        words += ev.words
+        chars += ev.chars
+        processing_secs += ev.processing_secs
+        if ev.ai_polished { ai_sessions += 1u64 }
+        if ev.source == "file" {
+            file_sessions += 1u64
+            file_audio_secs += ev.duration_secs
+        } else {
+            live_sessions += 1u64
+            speaking_secs += ev.duration_secs
+            live_words += ev.words
+        }
+
+        let dk = ev.timestamp / 86400i64
+        if !day_keys.contains(dk) { day_keys.push(dk) }
+
+        let lk = if ev.language.is_empty() { "unknown" } else { ev.language.clone() }
+        let found = false
+        for i in 0..lang_stats.len() {
+            if lang_stats[i].language == lk {
+                lang_stats[i].sessions += 1u64
+                lang_stats[i].words += ev.words
+                lang_stats[i].duration_secs += ev.duration_secs
+                found = true
+                break
+            }
+        }
+        if !found {
+            lang_stats.push(vox.types.LangStat {
+                language: lk,
+                sessions: 1u64,
+                words: ev.words,
+                duration_secs: ev.duration_secs,
+            })
+        }
+    }
+
+    // Sort languages descending by word count (simple insertion sort; tiny list).
+    for i in 1..lang_stats.len() {
+        let j = i
+        while j > 0u64 && lang_stats[j].words > lang_stats[j - 1u64].words {
+            let tmp_lang = lang_stats[j].language.clone()
+            let tmp_ses = lang_stats[j].sessions
+            let tmp_w = lang_stats[j].words
+            let tmp_d = lang_stats[j].duration_secs
+            lang_stats[j] = vox.types.LangStat {
+                language: lang_stats[j - 1u64].language.clone(),
+                sessions: lang_stats[j - 1u64].sessions,
+                words: lang_stats[j - 1u64].words,
+                duration_secs: lang_stats[j - 1u64].duration_secs,
+            }
+            lang_stats[j - 1u64] = vox.types.LangStat {
+                language: tmp_lang,
+                sessions: tmp_ses,
+                words: tmp_w,
+                duration_secs: tmp_d,
+            }
+            j -= 1u64
+        }
+    }
+    while lang_stats.len() > 5u64 {
+        let _ = lang_stats.pop() catch { _ => vox.types.LangStat { language: "", sessions: 0u64, words: 0u64, duration_secs: 0.0 } }
+    }
+
+    let labels: [str; 7] = ["6d ago", "5d ago", "4d ago", "3d ago", "2d ago", "1d ago", "Today"]
+    let daily: Vec<vox.types.DayStat> = []
+    for b in 0..7u64 {
+        let est_b = (daily_words[b].to_f64() / wpm_f) * 60.0
+        let saved_b = if est_b > daily_vox_s[b] { est_b - daily_vox_s[b] } else { 0.0 }
+        daily.push(vox.types.DayStat {
+            label: labels[b].clone(),
+            sessions: daily_sessions[b],
+            words: daily_words[b],
+            saved_secs: saved_b,
+        })
+    }
+
+    let vox_time_secs = speaking_secs + processing_secs
+    let est_typing_secs = (words.to_f64() / wpm_f) * 60.0
+    let time_saved_secs = if est_typing_secs > vox_time_secs { est_typing_secs - vox_time_secs } else { 0.0 }
+    let dictation_wpm = if speaking_secs > 0.0 { (live_words.to_f64() / speaking_secs) * 60.0 } else { 0.0 }
+    let speed_multiplier = if dictation_wpm > 0.0 { dictation_wpm / wpm_f } else { 0.0 }
+    let avg_processing_secs = if sessions > 0u64 { processing_secs / sessions.to_f64() } else { 0.0 }
+
+    vox.types.AnalyticsSummary {
+        sessions,
+        live_sessions,
+        file_sessions,
+        ai_sessions,
+        words,
+        chars,
+        speaking_secs,
+        file_audio_secs,
+        processing_secs,
+        vox_time_secs,
+        est_typing_secs,
+        time_saved_secs,
+        dictation_wpm,
+        speed_multiplier,
+        avg_processing_secs,
+        active_days: day_keys.len(),
+        top_langs: lang_stats,
+        daily,
+    }
+}
+
+test "compute_analytics calculates time spent, time saved, and buckets" {
+    let now_s: i64 = 1_700_000_000i64
+    let evs: [vox.types.UsageEvent] = [
+        vox.types.UsageEvent {
+            id: 1i64, timestamp: now_s - 60i64, source: "live",
+            duration_secs: 30.0, processing_secs: 2.0, words: 60u64, chars: 320u64,
+            ai_polished: true, language: "en", model_id: "en-es-it-pt",
+        },
+        vox.types.UsageEvent {
+            id: 2i64, timestamp: now_s - 3i64 * 86400i64, source: "live",
+            duration_secs: 60.0, processing_secs: 4.0, words: 120u64, chars: 640u64,
+            ai_polished: false, language: "es", model_id: "en-es-it-pt",
+        },
+        vox.types.UsageEvent {
+            id: 3i64, timestamp: now_s - 20i64 * 86400i64, source: "file",
+            duration_secs: 120.0, processing_secs: 8.0, words: 200u64, chars: 1100u64,
+            ai_polished: false, language: "en", model_id: "en-es-it-pt",
+        },
+    ]
+    let all = compute_analytics(evs, 3u64, 40u32, now_s)
+    assert all.sessions == 3u64
+    assert all.live_sessions == 2u64
+    assert all.file_sessions == 1u64
+    assert all.ai_sessions == 1u64
+    assert all.words == 380u64
+    assert all.chars == 2060u64
+    assert all.vox_time_secs == 104.0 // 90s speaking + 14s processing
+    assert all.est_typing_secs == 570.0 // 380 / 40 * 60
+    assert all.time_saved_secs == 466.0
+    assert all.active_days == 3u64
+    assert all.top_langs[0].language == "en"
+    assert all.daily[6].sessions == 1u64
+    assert all.daily[3].sessions == 1u64
+
+    let day = compute_analytics(evs, 0u64, 40u32, now_s)
+    assert day.sessions == 1u64
+    assert day.words == 60u64
 }
