@@ -604,59 +604,56 @@ pub fn draw_icon_w<Msg>(mut v: ui.View<Msg>, key: str, icon: Icon, box_pt: f32, 
     }
 }
 
-/// Compact 9-pill voice equalizer designed specifically for the floating Notch HUD.
+/// Clean minimal 7-bar floating voice meter for the compact Notch HUD (no heavy background tracks).
 pub fn draw_notch_wave<Msg>(
     mut v: ui.View<Msg>,
     key: str,
     bars16: [f32; 16],
     phase: vox.engine.DictationPhase,
     active_col: ui.Color,
-    track_col: ui.Color,
+    _track_col: ui.Color,
     w: f32,
     h: f32,
 ) {
-    let b0 = v.spring("${key}_0", bars16[8], motion.SWIFT)
-    let b1 = v.spring("${key}_1", bars16[5], motion.SWIFT)
-    let b2 = v.spring("${key}_2", bars16[3], motion.SWIFT)
-    let b3 = v.spring("${key}_3", bars16[1], motion.SWIFT)
-    let b4 = v.spring("${key}_4", (bars16[0] + bars16[2]) * 0.5, motion.SWIFT)
-    let vals: [f32; 9] = [b0, b1, b2, b3, b4, b3, b2, b1, b0]
-    let env: [f32; 9] = [0.42, 0.62, 0.82, 0.95, 1.0, 0.95, 0.82, 0.62, 0.42]
+    let b0 = v.spring("${key}_0", bars16[6], motion.GLIDE)
+    let b1 = v.spring("${key}_1", bars16[4], motion.GLIDE)
+    let b2 = v.spring("${key}_2", bars16[2], motion.GLIDE)
+    let b3 = v.spring("${key}_3", (bars16[0] + bars16[1]) * 0.5, motion.GLIDE)
+    let vals: [f32; 7] = [b0, b1, b2, b3, b2, b1, b0]
+    let env: [f32; 7] = [0.45, 0.72, 0.90, 1.0, 0.90, 0.72, 0.45]
     let is_rec = phase is .Recording
     let is_busy = (phase is .Transcribing) || (phase is .PostProcessing)
 
     v.canvas_static(key, ui.Size.new(w, h)) { mut c =>
         let cy = h * 0.5
-        let step = w / 9.0
-        let bar_w: f32 = 2.8
-        let max_half = (h * 0.5) - 2.2
-        for i in 0..9u64 {
+        let step = w / 7.0
+        let bar_w: f32 = 2.0
+        let max_half = (h * 0.5) - 1.5
+        for i in 0..7u64 {
             let x = (i.to_f32() + 0.5) * step
-            // Subtle background track capsule
-            let bg_st = ui.canvas.StrokeStyle {
-                width: bar_w,
-                ink: track_col,
-                caps: ui.CAP_ROUND,
-            }
-            c.line(ui.canvas.Pt.new(x, cy - max_half * env[i]), ui.canvas.Pt.new(x, cy + max_half * env[i]), bg_st)
-
+            let floor_v = 0.14 + 0.28 * env[i]
             let raw = if is_rec {
-                let s_val = vals[i] * env[i] * 1.35
-                if s_val < 0.14 { 0.14 } else if s_val > 1.0 { 1.0 } else { s_val }
+                let s_val = vals[i] * env[i] * 1.45
+                if s_val < floor_v { floor_v } else if s_val > 1.0 { 1.0 } else { s_val }
             } else if is_busy {
-                0.35 * env[i]
+                0.42 * env[i]
             } else {
-                0.14
+                floor_v * 0.85
             }
-            let half_h = 1.6 + raw * (if max_half > 1.6 { max_half - 1.6 } else { 1.6 })
+            let half_h = 1.2 + raw * (if max_half > 1.2 { max_half - 1.2 } else { 1.2 })
             let drift: ui.canvas.Drift = if is_busy {
-                .Breathe { period_ns: 900_000_000u64, low: 0.35 }
+                .Breathe { period_ns: 950_000_000u64, low: 0.35 }
             } else {
                 .Still
             }
+            let alpha: f32 = if is_rec || is_busy {
+                if i == 0u64 || i == 6u64 { 0.62 } else if i == 1u64 || i == 5u64 { 0.82 } else { 1.0 }
+            } else {
+                0.55
+            }
             let fg_st = ui.canvas.StrokeStyle {
                 width: bar_w,
-                ink: active_col,
+                ink: active_col.with_alpha(alpha),
                 caps: ui.CAP_ROUND,
                 drift,
             }

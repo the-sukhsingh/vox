@@ -200,120 +200,72 @@ priv fn dl_progress_info(st: vox.engine.AppState) -> (f32, str) {
 
 priv fn draw_overlay_hud(st: vox.engine.AppState, mut v: ui.View<Msg>) {
     let is_rec = st.phase is .Recording
-    let is_trans = st.phase is .Transcribing
-    let is_pol = st.phase is .PostProcessing
     let show_caption = (st.settings.overlay_style is .LiveCaption) && is_rec
     let rec_secs = st.recorded_pcm.len() / 16000u64
 
-    let (accent, accent_lip, badge_ic): (ui.Color, ui.Color, vox.ui_icons.Icon) = match st.phase {
-        .Idle => (
-            ui.Color.srgb(42u8, 198u8, 142u8, 1.0),
-            ui.Color.srgb(18u8, 128u8, 90u8, 1.0),
-            .Check,
-        ),
-        .Recording => (
-            ui.Color.srgb(240u8, 68u8, 92u8, 1.0),
-            ui.Color.srgb(162u8, 28u8, 48u8, 1.0),
-            .Mic,
-        ),
-        .Transcribing => (
-            ui.Color.srgb(242u8, 174u8, 52u8, 1.0),
-            ui.Color.srgb(164u8, 108u8, 18u8, 1.0),
-            .Clock,
-        ),
-        .PostProcessing => (
-            ui.Color.srgb(232u8, 98u8, 78u8, 1.0),
-            ui.Color.srgb(154u8, 46u8, 32u8, 1.0),
-            .Sparkle,
-        ),
+    let accent: ui.Color = match st.phase {
+        .Idle => ui.Color.srgb(52u8, 211u8, 153u8, 1.0),
+        .Recording => ui.Color.srgb(244u8, 72u8, 96u8, 1.0),
+        .Transcribing => ui.Color.srgb(245u8, 178u8, 56u8, 1.0),
+        .PostProcessing => ui.Color.srgb(236u8, 108u8, 90u8, 1.0),
     }
     let phase_lbl = match st.phase {
         .Idle => "Ready",
         .Recording => "Listening",
-        .Transcribing => "Transcribing",
+        .Transcribing => "Thinking",
         .PostProcessing => "Polishing",
     }
-    let ink_hi = ui.Color.srgb(250u8, 246u8, 240u8, 1.0)
-    let ink_dim = ui.Color.srgb(164u8, 156u8, 146u8, 1.0)
-    let track_col = ui.Color.srgb(255u8, 250u8, 244u8, 0.14)
+    let ink_hi = ui.Color.srgb(248u8, 244u8, 238u8, 1.0)
+    let ink_dim = ui.Color.srgb(156u8, 148u8, 138u8, 1.0)
+    let clear_col = ui.Color.clear()
 
-    // Subtle 2pt bottom lip gives a playful tactile feel without overpowering the screen
+    // Whisper-light 1.5pt bottom lip keeps a playful 3D touch while staying tiny and minimal
     let shell_lip = v.style(ui.Style {
         bg: .Some(ui.Color.srgb(12u8, 10u8, 9u8, 1.0)),
-        radius: if show_caption { 23.0 } else { 999.0 },
+        radius: if show_caption { 18.0 } else { 999.0 },
         corners: if show_caption { .Squircle } else { .Capsule },
-        pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 2.0 },
+        pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 1.5 },
     })
     let shell_face = v.style(ui.Style {
-        bg: .Some(ui.Color.srgb(28u8, 25u8, 23u8, 1.0)),
+        bg: .Some(ui.Color.srgb(26u8, 23u8, 21u8, 1.0)),
         border_w: 1.0,
-        border: .Some(ui.Color.srgb(255u8, 248u8, 240u8, 0.13)),
-        radius: if show_caption { 21.0 } else { 999.0 },
+        border: .Some(ui.Color.srgb(255u8, 248u8, 240u8, 0.12)),
+        radius: if show_caption { 16.5 } else { 999.0 },
         corners: if show_caption { .Squircle } else { .Capsule },
-        pad: if show_caption { ui.Insets.xy(16.0, 12.0) } else { ui.Insets.xy(12.0, 0.0) },
+        pad: if show_caption { ui.Insets.xy(14.0, 9.0) } else { ui.Insets.xy(13.0, 0.0) },
     })
-    let jewel_lip = v.style(ui.Style {
-        bg: .Some(accent_lip),
-        radius: 999.0,
-        corners: .Capsule,
-        pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 2.0 },
-    })
-    let jewel_cap = v.style(ui.Style {
+    let dot_st = v.style(ui.Style {
         bg: .Some(accent),
-        border_w: 1.0,
-        border: .Some(ui.Color.srgb(255u8, 255u8, 255u8, 0.28)),
         radius: 999.0,
         corners: .Capsule,
-    })
-    let timer_pill = v.style(ui.Style {
-        bg: .Some(ui.Color.srgb(255u8, 248u8, 240u8, 0.08)),
-        radius: 999.0,
-        corners: .Capsule,
-        pad: ui.Insets.xy(8.0, 2.5),
     })
 
     if !show_caption {
         v.row("notch_lip", ui.Box { w: .Fill, h: .Fill, style: shell_lip }) { mut v =>
-            v.row("notch", ui.Box { w: .Fill, h: .Fill, align: .Center, gap: 10.0, style: shell_face }) { mut v =>
-                v.row("jlip", ui.Box { w: .Hug, h: .Hug, style: jewel_lip }) { mut v =>
-                    v.row("jcap", ui.Box { w: .Fixed { pt: 24.0 }, h: .Fixed { pt: 24.0 }, align: .Center, justify: .Center, style: jewel_cap }) { mut v =>
-                        vox.ui_icons.draw_icon_w(mut v, "jic", badge_ic, 12.5, ui.Color.srgb(255u8, 255u8, 255u8, 1.0), 1.35)
-                    }
-                }
-                let lbl_st = v.style(ui.Style.plain().with_font(if is_rec { vox.ui_theme.font_tabular(13.0, ui.FACE_SEMIBOLD) } else { vox.ui_theme.font_sans(12.5, ui.FACE_MEDIUM) }).with_color(ink_hi))
-                let status_txt = if is_rec { vox.ui_theme.format_mm_ss(rec_secs) } else { phase_lbl }
-                v.text("lbl", status_txt, lbl_st)
-                if is_trans || is_pol {
-                    v.spacer("sp", .Fill, .Hug)
-                    vox.ui_icons.draw_pulse_dot(mut v, "pd", accent, 10.0, true)
-                } else {
-                    v.spacer("sp", .Fill, .Hug)
-                    vox.ui_icons.draw_notch_wave(mut v, "nw", st.bars16, st.phase, accent, track_col, 62.0, 18.0)
-                }
+            v.row("notch", ui.Box { w: .Fill, h: .Fill, align: .Center, gap: 8.0, style: shell_face }) { mut v =>
+                v.rect("dot", ui.Box { w: .Fixed { pt: 6.0 }, h: .Fixed { pt: 6.0 }, style: dot_st })
+                let lbl_st = v.style(ui.Style.plain().with_font(if is_rec { vox.ui_theme.font_tabular(11.5, ui.FACE_MEDIUM) } else { vox.ui_theme.font_sans(11.5, ui.FACE_MEDIUM) }).with_color(ink_hi))
+                v.text("lbl", if is_rec { vox.ui_theme.format_mm_ss(rec_secs) } else { phase_lbl }, lbl_st)
+                v.spacer("sp", .Fill, .Hug)
+                vox.ui_icons.draw_notch_wave(mut v, "nw", st.bars16, st.phase, accent, clear_col, 42.0, 14.0)
             }
         }
     } else {
         v.row("notch_cap_lip", ui.Box { w: .Fill, h: .Fill, style: shell_lip }) { mut v =>
-            v.col("notch_cap", ui.Box { w: .Fill, h: .Fill, justify: .Center, gap: 9.0, style: shell_face }) { mut v =>
-                v.row("top", ui.Box { w: .Fill, align: .Center, gap: 9.0 }) { mut v =>
-                    v.row("jlip", ui.Box { w: .Hug, h: .Hug, style: jewel_lip }) { mut v =>
-                        v.row("jcap", ui.Box { w: .Fixed { pt: 22.0 }, h: .Fixed { pt: 22.0 }, align: .Center, justify: .Center, style: jewel_cap }) { mut v =>
-                            vox.ui_icons.draw_icon_w(mut v, "jic", badge_ic, 12.0, ui.Color.srgb(255u8, 255u8, 255u8, 1.0), 1.35)
-                        }
-                    }
-                    let lbl_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(12.5, ui.FACE_SEMIBOLD)).with_color(ink_hi))
+            v.col("notch_cap", ui.Box { w: .Fill, h: .Fill, justify: .Center, gap: 5.0, style: shell_face }) { mut v =>
+                v.row("top", ui.Box { w: .Fill, align: .Center, gap: 7.0 }) { mut v =>
+                    v.rect("dot", ui.Box { w: .Fixed { pt: 6.0 }, h: .Fixed { pt: 6.0 }, style: dot_st })
+                    let lbl_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(11.5, ui.FACE_SEMIBOLD)).with_color(ink_hi))
                     v.text("lbl", phase_lbl, lbl_st)
-                    v.row("tm_wrap", ui.Box { w: .Hug, align: .Center, style: timer_pill }) { mut v =>
-                        let tm_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_tabular(11.0, ui.FACE_MEDIUM)).with_color(ink_dim))
-                        v.text("tm", vox.ui_theme.format_mm_ss(rec_secs), tm_st)
-                    }
+                    let tm_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_tabular(11.0, ui.FACE_REGULAR)).with_color(ink_dim))
+                    v.text("tm", vox.ui_theme.format_mm_ss(rec_secs), tm_st)
                     v.spacer("sp", .Fill, .Hug)
-                    vox.ui_icons.draw_notch_wave(mut v, "nw", st.bars16, st.phase, accent, track_col, 68.0, 18.0)
+                    vox.ui_icons.draw_notch_wave(mut v, "nw", st.bars16, st.phase, accent, clear_col, 42.0, 14.0)
                 }
                 let live_txt = "${st.live_committed} ${st.live_open} ${st.live_tail}".trim()
                 let has_live = !live_txt.is_empty()
-                let shown = if has_live { short_clip_preview(live_txt, 92u64) } else { "Speak naturally…" }
-                let cap_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(13.0, ui.FACE_REGULAR)).with_color(if has_live { ink_hi } else { ink_dim }))
+                let shown = if has_live { short_clip_preview(live_txt, 48u64) } else { "Speak naturally…" }
+                let cap_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(12.0, ui.FACE_REGULAR)).with_color(if has_live { ink_hi } else { ink_dim }))
                 v.text("caption", shown, cap_st)
             }
         }
