@@ -1,6 +1,6 @@
 ; Inno Setup script for Vox Studio. Build with installer\build.ps1.
 #define AppName "Vox Studio"
-#define AppVersion "0.1.0"
+#define AppVersion "0.2.0"
 #define AppExe "vox.exe"
 
 [Setup]
