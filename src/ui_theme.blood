@@ -1,6 +1,7 @@
 namespace vox.ui_theme
 
 
+/// Playful, warm, tactile studio palette (sunlit cream paper + espresso ink + coral vermilion).
 pub struct VoxPal {
     pub is_dark: bool
     pub canvas: ui.Color
@@ -33,7 +34,6 @@ pub struct VoxPal {
     pub accent_hi: ui.Color
     pub accent_soft: ui.Color
     pub accent_line: ui.Color
-    /// Solid accent button fill. Deeper than the text accent in dark mode so white labels pass 4.5:1.
     pub accent_solid: ui.Color
     pub accent_soft_hi: ui.Color
 }
@@ -42,76 +42,74 @@ pub fn palette(theme: ui.tokens.Theme) -> VoxPal {
     if theme is .Dark {
         VoxPal {
             is_dark: true,
-            canvas: ui.Color.srgb(12u8, 14u8, 18u8, 1.0),
-            rail: ui.Color.srgb(15u8, 17u8, 22u8, 1.0),
-            surface: ui.Color.srgb(22u8, 25u8, 32u8, 1.0),
-            surface_hi: ui.Color.srgb(30u8, 34u8, 43u8, 1.0),
-            surface_press: ui.Color.srgb(38u8, 43u8, 54u8, 1.0),
-            well: ui.Color.srgb(15u8, 17u8, 22u8, 1.0),
-            // Opaque on purpose: the renderer blends in linear light, so low-alpha white rims glow far brighter than their sRGB value.
-            // Every tint below is opaque: the renderer blends alpha in linear light, which makes low-alpha washes glow.
-            line: ui.Color.srgb(33u8, 37u8, 46u8, 1.0),
-            line_strong: ui.Color.srgb(44u8, 49u8, 60u8, 1.0),
-            ink: ui.Color.srgb(228u8, 231u8, 236u8, 1.0),
-            ink_sec: ui.Color.srgb(178u8, 183u8, 191u8, 1.0),
-            ink_muted: ui.Color.srgb(136u8, 142u8, 151u8, 1.0),
+            canvas: ui.Color.srgb(22u8, 20u8, 18u8, 1.0),
+            rail: ui.Color.srgb(17u8, 15u8, 14u8, 1.0),
+            surface: ui.Color.srgb(30u8, 27u8, 24u8, 1.0),
+            surface_hi: ui.Color.srgb(39u8, 35u8, 31u8, 1.0),
+            surface_press: ui.Color.srgb(49u8, 44u8, 39u8, 1.0),
+            well: ui.Color.srgb(23u8, 21u8, 19u8, 1.0),
+            line: ui.Color.srgb(44u8, 40u8, 36u8, 1.0),
+            line_strong: ui.Color.srgb(60u8, 54u8, 48u8, 1.0),
+            ink: ui.Color.srgb(245u8, 242u8, 237u8, 1.0),
+            ink_sec: ui.Color.srgb(200u8, 193u8, 184u8, 1.0),
+            ink_muted: ui.Color.srgb(148u8, 140u8, 131u8, 1.0),
             on_solid: ui.Color.srgb(255u8, 255u8, 255u8, 1.0),
 
             signal: ui.Color.srgb(244u8, 63u8, 94u8, 1.0),
             signal_hi: ui.Color.srgb(251u8, 86u8, 114u8, 1.0),
-            signal_soft: ui.Color.srgb(53u8, 30u8, 41u8, 1.0),
-            signal_line: ui.Color.srgb(106u8, 39u8, 56u8, 1.0),
+            signal_soft: ui.Color.srgb(53u8, 29u8, 35u8, 1.0),
+            signal_line: ui.Color.srgb(112u8, 42u8, 56u8, 1.0),
 
-            jade: ui.Color.srgb(16u8, 185u8, 129u8, 1.0),
-            jade_soft: ui.Color.srgb(21u8, 47u8, 46u8, 1.0),
-            jade_line: ui.Color.srgb(20u8, 83u8, 67u8, 1.0),
+            jade: ui.Color.srgb(52u8, 211u8, 153u8, 1.0),
+            jade_soft: ui.Color.srgb(22u8, 46u8, 39u8, 1.0),
+            jade_line: ui.Color.srgb(30u8, 84u8, 68u8, 1.0),
 
-            amber: ui.Color.srgb(245u8, 158u8, 11u8, 1.0),
-            amber_soft: ui.Color.srgb(53u8, 44u8, 29u8, 1.0),
-            amber_line: ui.Color.srgb(107u8, 76u8, 24u8, 1.0),
+            amber: ui.Color.srgb(251u8, 191u8, 36u8, 1.0),
+            amber_soft: ui.Color.srgb(54u8, 43u8, 25u8, 1.0),
+            amber_line: ui.Color.srgb(112u8, 80u8, 28u8, 1.0),
 
-            accent: ui.Color.srgb(232u8, 96u8, 91u8, 1.0),
-            accent_hi: ui.Color.srgb(240u8, 122u8, 116u8, 1.0),
-            accent_soft: ui.Color.srgb(51u8, 35u8, 40u8, 1.0),
-            accent_line: ui.Color.srgb(102u8, 52u8, 54u8, 1.0),
-            accent_solid: ui.Color.srgb(196u8, 58u8, 52u8, 1.0),
-            accent_soft_hi: ui.Color.srgb(68u8, 41u8, 45u8, 1.0),
+            accent: ui.Color.srgb(238u8, 108u8, 91u8, 1.0),
+            accent_hi: ui.Color.srgb(246u8, 134u8, 118u8, 1.0),
+            accent_soft: ui.Color.srgb(54u8, 34u8, 30u8, 1.0),
+            accent_line: ui.Color.srgb(110u8, 54u8, 44u8, 1.0),
+            accent_solid: ui.Color.srgb(212u8, 72u8, 56u8, 1.0),
+            accent_soft_hi: ui.Color.srgb(70u8, 42u8, 36u8, 1.0),
         }
     } else {
         VoxPal {
             is_dark: false,
-            canvas: ui.Color.srgb(246u8, 248u8, 251u8, 1.0),
-            rail: ui.Color.srgb(239u8, 242u8, 247u8, 1.0),
+            canvas: ui.Color.srgb(250u8, 248u8, 244u8, 1.0),
+            rail: ui.Color.srgb(241u8, 237u8, 229u8, 1.0),
             surface: ui.Color.srgb(255u8, 255u8, 255u8, 1.0),
-            surface_hi: ui.Color.srgb(243u8, 246u8, 251u8, 1.0),
-            surface_press: ui.Color.srgb(231u8, 236u8, 245u8, 1.0),
-            well: ui.Color.srgb(242u8, 245u8, 250u8, 1.0),
-            line: ui.Color.srgb(15u8, 23u8, 42u8, 0.08),
-            line_strong: ui.Color.srgb(15u8, 23u8, 42u8, 0.145),
-            ink: ui.Color.srgb(15u8, 23u8, 42u8, 1.0),
-            ink_sec: ui.Color.srgb(51u8, 65u8, 85u8, 1.0),
-            ink_muted: ui.Color.srgb(100u8, 116u8, 139u8, 1.0),
+            surface_hi: ui.Color.srgb(247u8, 244u8, 238u8, 1.0),
+            surface_press: ui.Color.srgb(236u8, 231u8, 222u8, 1.0),
+            well: ui.Color.srgb(244u8, 240u8, 233u8, 1.0),
+            line: ui.Color.srgb(28u8, 25u8, 23u8, 0.075),
+            line_strong: ui.Color.srgb(28u8, 25u8, 23u8, 0.14),
+            ink: ui.Color.srgb(28u8, 25u8, 23u8, 1.0),
+            ink_sec: ui.Color.srgb(87u8, 83u8, 78u8, 1.0),
+            ink_muted: ui.Color.srgb(120u8, 113u8, 108u8, 1.0),
             on_solid: ui.Color.srgb(255u8, 255u8, 255u8, 1.0),
 
-            signal: ui.Color.srgb(225u8, 29u8, 72u8, 1.0),
-            signal_hi: ui.Color.srgb(190u8, 18u8, 60u8, 1.0),
-            signal_soft: ui.Color.srgb(225u8, 29u8, 72u8, 0.10),
-            signal_line: ui.Color.srgb(225u8, 29u8, 72u8, 0.30),
+            signal: ui.Color.srgb(220u8, 38u8, 70u8, 1.0),
+            signal_hi: ui.Color.srgb(190u8, 24u8, 56u8, 1.0),
+            signal_soft: ui.Color.srgb(253u8, 236u8, 239u8, 1.0),
+            signal_line: ui.Color.srgb(220u8, 38u8, 70u8, 0.28),
 
-            jade: ui.Color.srgb(5u8, 150u8, 105u8, 1.0),
-            jade_soft: ui.Color.srgb(5u8, 150u8, 105u8, 0.10),
-            jade_line: ui.Color.srgb(5u8, 150u8, 105u8, 0.28),
+            jade: ui.Color.srgb(18u8, 132u8, 92u8, 1.0),
+            jade_soft: ui.Color.srgb(233u8, 247u8, 240u8, 1.0),
+            jade_line: ui.Color.srgb(22u8, 152u8, 104u8, 0.26),
 
-            amber: ui.Color.srgb(217u8, 119u8, 6u8, 1.0),
-            amber_soft: ui.Color.srgb(217u8, 119u8, 6u8, 0.10),
-            amber_line: ui.Color.srgb(217u8, 119u8, 6u8, 0.30),
+            amber: ui.Color.srgb(186u8, 112u8, 12u8, 1.0),
+            amber_soft: ui.Color.srgb(254u8, 243u8, 222u8, 1.0),
+            amber_line: ui.Color.srgb(212u8, 134u8, 18u8, 0.28),
 
-            accent: ui.Color.srgb(197u8, 43u8, 48u8, 1.0),
-            accent_hi: ui.Color.srgb(170u8, 32u8, 38u8, 1.0),
-            accent_soft: ui.Color.srgb(197u8, 43u8, 48u8, 0.1),
-            accent_line: ui.Color.srgb(197u8, 43u8, 48u8, 0.3),
-            accent_solid: ui.Color.srgb(197u8, 43u8, 48u8, 1.0),
-            accent_soft_hi: ui.Color.srgb(197u8, 43u8, 48u8, 0.16),
+            accent: ui.Color.srgb(212u8, 68u8, 52u8, 1.0),
+            accent_hi: ui.Color.srgb(188u8, 54u8, 40u8, 1.0),
+            accent_soft: ui.Color.srgb(253u8, 237u8, 233u8, 1.0),
+            accent_line: ui.Color.srgb(224u8, 79u8, 62u8, 0.30),
+            accent_solid: ui.Color.srgb(224u8, 79u8, 62u8, 1.0),
+            accent_soft_hi: ui.Color.srgb(251u8, 224u8, 218u8, 1.0),
         }
     }
 }
@@ -162,33 +160,28 @@ pub fn font_display(pt: f32, face: u8) -> ui.Font {
         size_pt: pt,
         face,
         explicit_face: true,
-        letter_spacing: -0.35,
+        letter_spacing: -0.45,
     }
 }
 
-priv fn tone_colors(pal: VoxPal, tone: BtnTone) -> (ui.Color, ui.Color, ui.Color, ui.Color, ui.Color, f32) {
+/// Subtle warm elevation for floating cards and primary buttons.
+pub fn card_shadow(pal: VoxPal) -> (f32, f32, f32) {
+    if pal.is_dark { (0.0, 0.0, 0.0) } else { (10.0, 2.0, 0.04) }
+}
+
+priv fn tone_colors(pal: VoxPal, tone: BtnTone) -> (ui.Color, ui.Color, ui.Color, ui.Color, ui.Color, f32, f32, f32, f32) {
     match tone {
-        .Primary => {
-            if pal.is_dark {
-                (
-                    pal.accent_solid,
-                    ui.Color.mix_srgb(pal.accent_solid, ui.Color.srgb(255u8, 255u8, 255u8, 1.0), 0.10),
-                    ui.Color.mix_srgb(pal.accent_solid, ui.Color.srgb(0u8, 0u8, 0u8, 1.0), 0.16),
-                    pal.on_solid,
-                    ui.Color.clear(),
-                    0.0,
-                )
-            } else {
-                (
-                    ui.Color.srgb(15u8, 23u8, 42u8, 1.0),
-                    ui.Color.srgb(30u8, 41u8, 59u8, 1.0),
-                    ui.Color.srgb(2u8, 6u8, 23u8, 1.0),
-                    ui.Color.srgb(255u8, 255u8, 255u8, 1.0),
-                    ui.Color.clear(),
-                    0.0,
-                )
-            }
-        }
+        .Primary => (
+            pal.accent_solid,
+            pal.accent_hi,
+            ui.Color.mix_srgb(pal.accent_solid, ui.Color.srgb(0u8, 0u8, 0u8, 1.0), 0.14),
+            pal.on_solid,
+            ui.Color.clear(),
+            0.0,
+            if pal.is_dark { 0.0 } else { 8.0 },
+            if pal.is_dark { 0.0 } else { 2.0 },
+            if pal.is_dark { 0.0 } else { 0.14 },
+        ),
         .Signal => (
             pal.signal,
             pal.signal_hi,
@@ -196,50 +189,69 @@ priv fn tone_colors(pal: VoxPal, tone: BtnTone) -> (ui.Color, ui.Color, ui.Color
             pal.on_solid,
             ui.Color.clear(),
             0.0,
+            if pal.is_dark { 0.0 } else { 8.0 },
+            if pal.is_dark { 0.0 } else { 2.0 },
+            if pal.is_dark { 0.0 } else { 0.16 },
         ),
         .Accent => (
-            pal.accent_solid,
-            ui.Color.mix_srgb(pal.accent_solid, ui.Color.srgb(255u8, 255u8, 255u8, 1.0), 0.10),
-            ui.Color.mix_srgb(pal.accent_solid, ui.Color.srgb(0u8, 0u8, 0u8, 1.0), 0.16),
+            pal.ink,
+            ui.Color.srgb(52u8, 47u8, 43u8, 1.0),
+            ui.Color.srgb(12u8, 10u8, 9u8, 1.0),
             pal.on_solid,
             ui.Color.clear(),
             0.0,
+            if pal.is_dark { 0.0 } else { 6.0 },
+            if pal.is_dark { 0.0 } else { 1.0 },
+            if pal.is_dark { 0.0 } else { 0.10 },
         ),
         .Jade => (
             pal.jade_soft,
-            pal.jade.with_alpha(0.20),
-            pal.jade.with_alpha(0.28),
+            pal.jade.with_alpha(0.18),
+            pal.jade.with_alpha(0.24),
             pal.jade,
             pal.jade_line,
             1.0,
+            0.0,
+            0.0,
+            0.0,
         ),
-        .Surface => {
-            if pal.is_dark {
-                (pal.surface_hi, pal.surface_press, pal.surface_press.with_alpha(0.85), pal.ink, pal.line, 1.0)
-            } else {
-                (pal.surface, pal.surface_hi, pal.surface_press, pal.ink, pal.line_strong, 1.0)
-            }
-        }
+        .Surface => (
+            pal.surface,
+            pal.surface_hi,
+            pal.surface_press,
+            pal.ink,
+            pal.line_strong,
+            1.0,
+            if pal.is_dark { 0.0 } else { 4.0 },
+            if pal.is_dark { 0.0 } else { 1.0 },
+            if pal.is_dark { 0.0 } else { 0.04 },
+        ),
         .Ghost => (
             ui.Color.clear(),
-            pal.ink.with_alpha(0.055),
-            pal.ink.with_alpha(0.10),
+            pal.ink.with_alpha(0.05),
+            pal.ink.with_alpha(0.09),
             pal.ink_sec,
             ui.Color.clear(),
+            0.0,
+            0.0,
+            0.0,
             0.0,
         ),
         .Danger => (
             pal.signal_soft,
-            pal.signal.with_alpha(0.20),
-            pal.signal.with_alpha(0.28),
+            pal.signal.with_alpha(0.16),
+            pal.signal.with_alpha(0.24),
             pal.signal,
             pal.signal_line,
             1.0,
+            0.0,
+            0.0,
+            0.0,
         ),
     }
 }
 
-/// Tactile push button with optional Hugeicons vector icon and label.
+/// Tactile button with optical icon padding (2pt tighter on the leading icon side).
 pub fn btn<Msg>(
     mut v: ui.View<Msg>,
     pal: VoxPal,
@@ -250,12 +262,14 @@ pub fn btn<Msg>(
     size: BtnSize,
     move msg: Msg,
 ) {
-    let (bg, hover_bg, pressed_bg, fg, border, border_w) = tone_colors(pal, tone)
+    let (bg, hover_bg, pressed_bg, fg, border, border_w, sh_blur, sh_dy, sh_alpha) = tone_colors(pal, tone)
     let (h, px, font_pt, icon_pt, radius): (f32, f32, f32, f32, f32) = match size {
-        .Sm => (28.0, 10.5, 12.0, 14.5, 10.0),
-        .Md => (34.0, 13.5, 12.5, 15.5, 11.0),
-        .Lg => (40.0, 17.0, 13.5, 17.0, 13.0),
+        .Sm => (32.0, 12.0, 12.0, 14.0, 10.0),
+        .Md => (36.0, 16.0, 13.0, 15.0, 12.0),
+        .Lg => (44.0, 20.0, 14.0, 17.0, 14.0),
     }
+    let has_icon = icon is .Some(_)
+    let pad_l = if has_icon && px > 4.0 { px - 2.0 } else { px }
     let st = v.style(ui.Style {
         bg: .Some(bg),
         hover_bg: .Some(hover_bg),
@@ -264,20 +278,23 @@ pub fn btn<Msg>(
         border: .Some(border),
         radius,
         corners: .Squircle,
-        pad: ui.Insets.xy(px, 0.0),
+        pad: ui.Insets { left: pad_l, top: 0.0, right: px, bottom: 0.0 },
+        shadow_blur: sh_blur,
+        shadow_dy: sh_dy,
+        shadow_alpha: sh_alpha,
         transition: .Curve(motion.SWIFT.enter),
     })
     let lbl_st = v.style(ui.Style.plain().with_font(font_sans(font_pt, ui.FACE_SEMIBOLD)).with_color(fg))
-    v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: h }, gap: 7.5, align: .Center, style: st }) { mut v =>
+    v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: h }, gap: 6.0, align: .Center, style: st }) { mut v =>
         v.on_click(move msg)
         if icon is .Some(ic) {
-            vox.ui_icons.draw_icon(mut v, "ic", ic, icon_pt, fg)
+            vox.ui_icons.draw_icon_w(mut v, "ic", ic, icon_pt, fg, 1.9)
         }
         v.text("lbl", label, lbl_st)
     }
 }
 
-/// Square tactile Hugeicons action button for compact toolbars.
+/// Square tactile icon button with accessible description and concentric radius.
 pub fn icon_btn<Msg>(
     mut v: ui.View<Msg>,
     pal: VoxPal,
@@ -288,26 +305,39 @@ pub fn icon_btn<Msg>(
     side: f32,
     move msg: Msg,
 ) {
-    let (bg, hover_bg, pressed_bg, fg, border, border_w) = tone_colors(pal, tone)
+    let (bg, hover_bg, pressed_bg, fg, border, border_w, sh_blur, sh_dy, sh_alpha) = tone_colors(pal, tone)
+    let rad: f32 = if side <= 28.0 { 8.0 } else { 10.0 }
     let st = v.style(ui.Style {
         bg: .Some(bg),
         hover_bg: .Some(hover_bg),
         pressed_bg: .Some(pressed_bg),
         border_w,
         border: .Some(border),
-        radius: 10.0,
+        radius: rad,
         corners: .Squircle,
+        shadow_blur: sh_blur,
+        shadow_dy: sh_dy,
+        shadow_alpha: sh_alpha,
         transition: .Curve(motion.SWIFT.enter),
     })
-    let icon_pt: f32 = if side <= 28.0 { 14.5 } else { 16.0 }
+    let icon_pt: f32 = if side <= 28.0 { 14.0 } else { 16.0 }
     v.row(key, ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: side }, align: .Center, justify: .Center, style: st }) { mut v =>
         v.on_click(move msg)
         v.describe_label(a11y_label)
-        vox.ui_icons.draw_icon(mut v, "ic", icon, icon_pt, fg)
+        vox.ui_icons.draw_icon_w(mut v, "ic", icon, icon_pt, fg, 1.75)
     }
 }
 
-/// Left-rail navigation item with crisp Hugeicon, active surface, and count pill.
+/// Quiet sentence-case group label for the sidebar or sections.
+pub fn section_label<Msg>(mut v: ui.View<Msg>, pal: VoxPal, key: str, label: str) {
+    let pad_st = v.style(ui.Style { pad: ui.Insets { left: 12.0, top: 8.0, right: 0.0, bottom: 2.0 } })
+    let st = v.style(ui.Style.plain().with_font(font_sans(11.5, ui.FACE_MEDIUM)).with_color(pal.ink_muted))
+    v.row(key, ui.Box { w: .Fill, style: pad_st }) { mut v =>
+        v.text("t", label, st)
+    }
+}
+
+/// Left-rail navigation item (36pt tall, 4px grid, subtle surface elevation when active).
 pub fn nav_item<Msg>(
     mut v: ui.View<Msg>,
     pal: VoxPal,
@@ -318,13 +348,14 @@ pub fn nav_item<Msg>(
     active: bool,
     move msg: Msg,
 ) {
-    let bg = if active { if pal.is_dark { pal.accent_soft } else { pal.surface } } else { ui.Color.clear() }
-    let hover_bg = if active { if pal.is_dark { pal.accent_soft_hi } else { pal.surface } } else { pal.ink.with_alpha(0.05) }
+    let bg = if active { if pal.is_dark { pal.surface_hi } else { pal.surface } } else { ui.Color.clear() }
+    let hover_bg = if active { if pal.is_dark { pal.surface_hi } else { pal.surface } } else { pal.ink.with_alpha(0.045) }
     let pressed_bg = pal.surface_press
-    let border = if active { if pal.is_dark { ui.Color.clear() } else { pal.line_strong } } else { ui.Color.clear() }
-    let border_w: f32 = if active && !pal.is_dark { 1.0 } else { 0.0 }
+    let border = if active { pal.line } else { ui.Color.clear() }
+    let border_w: f32 = if active { 1.0 } else { 0.0 }
     let fg = if active { pal.ink } else { pal.ink_sec }
     let ic_col = if active { pal.accent } else { pal.ink_muted }
+    let sw: f32 = if active { 2.0 } else { 1.65 }
 
     let row_st = v.style(ui.Style {
         bg: .Some(bg),
@@ -332,38 +363,30 @@ pub fn nav_item<Msg>(
         pressed_bg: .Some(pressed_bg),
         border_w,
         border: .Some(border),
-        radius: 11.5,
+        radius: 12.0,
         corners: .Squircle,
-        pad: ui.Insets.xy(11.0, 0.0),
-        shadow_blur: if active && !pal.is_dark { 4.0 } else { 0.0 },
+        pad: ui.Insets.xy(12.0, 0.0),
+        shadow_blur: if active && !pal.is_dark { 6.0 } else { 0.0 },
         shadow_dy: if active && !pal.is_dark { 1.0 } else { 0.0 },
-        shadow_alpha: if active && !pal.is_dark { 0.05 } else { 0.0 },
+        shadow_alpha: if active && !pal.is_dark { 0.045 } else { 0.0 },
         transition: .Curve(motion.SWIFT.enter),
     })
     let lbl_st = v.style(ui.Style.plain().with_font(font_sans(13.0, if active { ui.FACE_SEMIBOLD } else { ui.FACE_MEDIUM })).with_color(fg))
 
     v.row(key, ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, gap: 10.0, align: .Center, style: row_st }) { mut v =>
         v.on_click(move msg)
-        vox.ui_icons.draw_icon(mut v, "ic", icon, 16.5, ic_col)
+        vox.ui_icons.draw_icon_w(mut v, "ic", icon, 16.0, ic_col, sw)
         v.text("lbl", label, lbl_st)
         v.spacer("sp", .Fill, .Hug)
         if !count_txt.is_empty() {
-            let pill_bg = if active { pal.accent_soft } else { pal.ink.with_alpha(0.055) }
-            let pill_st = v.style(ui.Style {
-                bg: .Some(pill_bg),
-                radius: 99.0,
-                corners: .Capsule,
-                pad: ui.Insets.xy(7.0, 2.0),
-            })
-            let c_st = v.style(ui.Style.plain().with_font(font_tabular(11.0, ui.FACE_SEMIBOLD)).with_color(if active { pal.accent } else { pal.ink_muted }))
-            v.row("cnt", ui.Box { w: .Hug, align: .Center, style: pill_st }) { mut v =>
-                v.text("t", count_txt, c_st)
-            }
+            let c_col = if active { pal.accent } else { pal.ink_muted }
+            let c_st = v.style(ui.Style.plain().with_font(font_tabular(11.5, ui.FACE_MEDIUM)).with_color(c_col))
+            v.text("cnt", count_txt, c_st)
         }
     }
 }
 
-/// Content-hugging pill segmented switcher.
+/// Concentric segmented pill switcher: outer 14pt = inner 10pt + 4pt pad.
 pub fn pill_tabs<Msg>(
     mut v: ui.View<Msg>,
     pal: VoxPal,
@@ -376,22 +399,25 @@ pub fn pill_tabs<Msg>(
         bg: .Some(pal.well),
         border_w: 1.0,
         border: .Some(pal.line),
-        radius: 11.5,
+        radius: 14.0,
         corners: .Squircle,
-        pad: ui.Insets.all(3.0),
+        pad: ui.Insets.all(4.0),
     })
-    v.row(key, ui.Box { w: .Hug, gap: 3.0, align: .Center, style: rail_st }) { mut v =>
+    v.row(key, ui.Box { w: .Hug, gap: 2.0, align: .Center, style: rail_st }) { mut v =>
         for i in 0..labels.len() {
             let sel = i == active
             let item_st = v.style(ui.Style {
-                bg: .Some(if sel { if pal.is_dark { pal.surface_press } else { pal.surface } } else { ui.Color.clear() }),
-                hover_bg: .Some(if sel { if pal.is_dark { pal.surface_press } else { pal.surface } } else { pal.ink.with_alpha(0.045) }),
+                bg: .Some(if sel { pal.surface } else { ui.Color.clear() }),
+                hover_bg: .Some(if sel { pal.surface } else { pal.ink.with_alpha(0.04) }),
                 pressed_bg: .Some(pal.surface_press),
-                border_w: if sel && !pal.is_dark { 1.0 } else { 0.0 },
-                border: .Some(if sel { pal.line_strong } else { ui.Color.clear() }),
-                radius: 9.0,
+                border_w: if sel { 1.0 } else { 0.0 },
+                border: .Some(if sel { pal.line } else { ui.Color.clear() }),
+                radius: 10.0,
                 corners: .Squircle,
-                pad: ui.Insets.xy(11.5, 5.0),
+                pad: ui.Insets.xy(12.0, 6.0),
+                shadow_blur: if sel && !pal.is_dark { 4.0 } else { 0.0 },
+                shadow_dy: if sel && !pal.is_dark { 1.0 } else { 0.0 },
+                shadow_alpha: if sel && !pal.is_dark { 0.045 } else { 0.0 },
                 transition: .Curve(motion.SWIFT.enter),
             })
             let txt_st = v.style(ui.Style.plain().with_font(font_sans(12.0, if sel { ui.FACE_SEMIBOLD } else { ui.FACE_MEDIUM })).with_color(if sel { pal.ink } else { pal.ink_muted }))
@@ -403,7 +429,7 @@ pub fn pill_tabs<Msg>(
     }
 }
 
-/// Selectable or removable pill chip with Hugeicons Tick / Cancel marks.
+/// Playful tactile selectable or removable pill chip.
 pub fn chip<Msg>(
     mut v: ui.View<Msg>,
     pal: VoxPal,
@@ -415,7 +441,7 @@ pub fn chip<Msg>(
 ) {
     let bg = if selected { pal.accent_soft } else { pal.well }
     let hover_bg = if selected { pal.accent_soft_hi } else { pal.surface_hi }
-    let border = if selected { pal.accent_line } else if pal.is_dark { pal.line } else { pal.line_strong }
+    let border = if selected { pal.accent_line } else { pal.line }
     let fg = if selected { pal.accent } else { pal.ink_sec }
 
     let st = v.style(ui.Style {
@@ -426,27 +452,27 @@ pub fn chip<Msg>(
         border: .Some(border),
         radius: 99.0,
         corners: .Capsule,
-        pad: ui.Insets.xy(10.5, 5.0),
+        pad: ui.Insets.xy(12.0, 6.0),
         transition: .Curve(motion.SWIFT.enter),
     })
     let txt_st = v.style(ui.Style.plain().with_font(font_sans(12.0, if selected { ui.FACE_SEMIBOLD } else { ui.FACE_MEDIUM })).with_color(fg))
 
-    v.row(key, ui.Box { w: .Hug, gap: 5.5, align: .Center, style: st }) { mut v =>
+    v.row(key, ui.Box { w: .Hug, gap: 6.0, align: .Center, style: st }) { mut v =>
         v.on_click(move msg)
         if selected && !removable {
-            vox.ui_icons.draw_icon(mut v, "chk", .Check, 12.5, fg)
+            vox.ui_icons.draw_icon_w(mut v, "chk", .Check, 12.0, fg, 2.1)
         }
         v.text("lbl", label, txt_st)
         if removable {
-            vox.ui_icons.draw_icon(mut v, "rm", .Close, 11.5, pal.ink_muted)
+            vox.ui_icons.draw_icon_w(mut v, "rm", .Close, 11.0, pal.ink_muted, 1.8)
         }
     }
 }
 
-/// Semantic pill badge.
+/// Quiet semantic pill badge.
 pub fn badge_pill<Msg>(mut v: ui.View<Msg>, pal: VoxPal, key: str, label: str, tone: PillTone) {
     let (bg, border, fg, face): (ui.Color, ui.Color, ui.Color, u8) = match tone {
-        .Neutral => (pal.ink.with_alpha(0.05), pal.line, pal.ink_sec, ui.FACE_MEDIUM),
+        .Neutral => (pal.well, pal.line, pal.ink_sec, ui.FACE_MEDIUM),
         .Signal => (pal.signal_soft, pal.signal_line, pal.signal, ui.FACE_SEMIBOLD),
         .Jade => (pal.jade_soft, pal.jade_line, pal.jade, ui.FACE_SEMIBOLD),
         .Amber => (pal.amber_soft, pal.amber_line, pal.amber, ui.FACE_SEMIBOLD),
@@ -459,7 +485,7 @@ pub fn badge_pill<Msg>(mut v: ui.View<Msg>, pal: VoxPal, key: str, label: str, t
         border: .Some(border),
         radius: 99.0,
         corners: .Capsule,
-        pad: ui.Insets.xy(8.5, 2.5),
+        pad: ui.Insets.xy(10.0, 4.0),
     })
     let ts = v.style(ui.Style.plain().with_font(ui.Font.sized(11.0, face)).with_color(fg))
     v.row(key, ui.Box { w: .Hug, align: .Center, style: st }) { mut v =>
@@ -467,11 +493,11 @@ pub fn badge_pill<Msg>(mut v: ui.View<Msg>, pal: VoxPal, key: str, label: str, t
     }
 }
 
-/// Physical 3D-rimmed keyboard shortcut keycaps.
+/// Vox signature: physical tactile keyboard keycaps with crisp bottom edge depth.
 pub fn keycaps<Msg>(mut v: ui.View<Msg>, pal: VoxPal, key: str, combo: str) {
     let trimmed = combo.trim()
     if trimmed.is_empty() {
-        badge_pill(mut v, pal, key, "Not Set", .Mono)
+        badge_pill(mut v, pal, key, "Not set", .Mono)
         return
     }
     let parts = std.text.split(trimmed, "+")
@@ -479,17 +505,17 @@ pub fn keycaps<Msg>(mut v: ui.View<Msg>, pal: VoxPal, key: str, combo: str) {
         bg: .Some(pal.surface),
         border_w: 1.0,
         border: .Some(pal.line_strong),
-        radius: 7.0,
-        corners: .Rounded,
-        pad: ui.Insets.xy(6.5, 2.5),
-        shadow_blur: 2.0,
-        shadow_dy: 1.0,
-        shadow_alpha: if pal.is_dark { 0.32 } else { 0.07 },
+        radius: 8.0,
+        corners: .Squircle,
+        pad: ui.Insets.xy(8.0, 4.0),
+        shadow_blur: 0.0,
+        shadow_dy: 2.0,
+        shadow_alpha: if pal.is_dark { 0.4 } else { 0.09 },
     })
-    let cap_txt = v.style(ui.Style.plain().with_font(ui.Font.sized(11.0, ui.FACE_TABULAR_MONO)).with_color(pal.ink_sec))
+    let cap_txt = v.style(ui.Style.plain().with_font(ui.Font.sized(11.0, ui.FACE_TABULAR_MONO)).with_color(pal.ink))
     let plus_txt = v.style(ui.Style.plain().with_font(ui.Font.sized(10.5, ui.FACE_REGULAR)).with_color(pal.ink_muted))
 
-    v.row(key, ui.Box { w: .Hug, gap: 3.5, align: .Center }) { mut v =>
+    v.row(key, ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
         for i in 0..parts.len() {
             let p = parts[i].trim()
             if p.is_empty() { continue }
@@ -503,7 +529,7 @@ pub fn keycaps<Msg>(mut v: ui.View<Msg>, pal: VoxPal, key: str, combo: str) {
     }
 }
 
-/// Recessed studio text field with calibrated contrast and accent caret.
+/// Accessible input field with crisp structural border and coral caret.
 pub fn input_field<Msg>(
     mut v: ui.View<Msg>,
     pal: VoxPal,
@@ -516,14 +542,14 @@ pub fn input_field<Msg>(
     let id = v.scope_id().child(key)
     let st = v.style(ui.Style {
         pad: ui.Insets.xy(12.0, 8.0),
-        radius: 11.0,
+        radius: 12.0,
         corners: .Squircle,
         focus_for: id,
         bg: .Some(pal.well),
         color: .Some(pal.ink),
-        caret_ink: .Some(pal.accent),
+        caret_ink: .Some(pal.accent_solid),
         border_w: 1.0,
-        border: .Some(if pal.is_dark { pal.line } else { pal.line_strong }),
+        border: .Some(pal.line_strong),
         hover_border: .Some(pal.accent_line),
     })
     let tf = field
@@ -533,7 +559,7 @@ pub fn input_field<Msg>(
         tf,
         ui.FieldSpec {
             w,
-            h: .Fixed { pt: 36.0 },
+            h: .Fixed { pt: 38.0 },
             font: .Some(font_sans(13.0, ui.FACE_REGULAR)),
             style: st,
         },
@@ -541,17 +567,17 @@ pub fn input_field<Msg>(
     )
 }
 
-/// Centers a workspace inside a balanced 880pt max-width column so large monitors never stretch horribly.
+/// Full-width padded workspace column inside scroll view (prevents right-edge clipping at all DPIs).
 pub fn centered_page<Msg>(mut v: ui.View<Msg>, key: str, body: (mut ui.View<Msg>) -> ()) {
-    let pad_st = v.style(ui.Style { pad: ui.Insets.xy(28.0, 20.0) })
-    v.row(key, ui.Box { w: .Fill, h: .Hug, justify: .Center, style: pad_st }) { mut v =>
-        v.col("page_col", ui.Box { w: .Fill, max_w: 880.0, h: .Hug, gap: 16.0 }) { mut v =>
-            body(mut v)
-        }
+    let pad_st = v.style(ui.Style {
+        pad: ui.Insets { left: 28.0, top: 16.0, right: 28.0, bottom: 28.0 },
+    })
+    v.col(key, ui.Box { w: .Fill, h: .Hug, gap: 16.0, style: pad_st }) { mut v =>
+        body(mut v)
     }
 }
 
-/// Architectural surface panel with crisp hairline border.
+/// Elevated warm surface card with soft shadow and whisper-quiet hairline.
 pub fn panel<Msg>(
     mut v: ui.View<Msg>,
     pal: VoxPal,
@@ -560,21 +586,25 @@ pub fn panel<Msg>(
     subtitle: str,
     body: (mut ui.View<Msg>) -> (),
 ) {
+    let (sh_blur, sh_dy, sh_alpha) = card_shadow(pal)
     let st = v.style(ui.Style {
         bg: .Some(pal.surface),
         border_w: 1.0,
         border: .Some(pal.line),
-        radius: 16.0,
+        radius: 20.0,
         corners: .Squircle,
-        pad: ui.Insets.all(18.0),
+        pad: ui.Insets.all(20.0),
+        shadow_blur: sh_blur,
+        shadow_dy: sh_dy,
+        shadow_alpha: sh_alpha,
     })
-    v.col(key, ui.Box { w: .Fill, h: .Hug, gap: 14.0, style: st }) { mut v =>
+    v.col(key, ui.Box { w: .Fill, h: .Hug, gap: 16.0, style: st }) { mut v =>
         if !title.is_empty() {
-            v.col("hdr", ui.Box { w: .Fill, gap: 2.5 }) { mut v =>
-                let t_st = v.style(ui.Style.plain().with_font(font_sans(14.5, ui.FACE_SEMIBOLD)).with_color(pal.ink))
+            v.col("hdr", ui.Box { w: .Fill, gap: 4.0 }) { mut v =>
+                let t_st = v.style(ui.Style.plain().with_font(font_sans(15.0, ui.FACE_SEMIBOLD)).with_color(pal.ink))
                 v.text("ttl", title, t_st)
                 if !subtitle.is_empty() {
-                    let s_st = v.style(ui.Style.plain().with_font(font_sans(12.0, ui.FACE_REGULAR)).with_color(pal.ink_muted))
+                    let s_st = v.style(ui.Style.plain().with_font(font_sans(12.5, ui.FACE_REGULAR)).with_color(pal.ink_muted))
                     v.text("sub", subtitle, s_st)
                 }
             }
@@ -598,8 +628,8 @@ pub fn toggle_row<Msg>(
     checked: bool,
     move msg: Msg,
 ) {
-    let d_st = v.style(ui.Style.plain().with_font(font_sans(11.5, ui.FACE_REGULAR)).with_color(pal.ink_muted))
-    let det_pad = v.style(ui.Style { pad: ui.Insets { left: 16.0, top: 0.0, right: 70.0, bottom: 4.0 } })
+    let d_st = v.style(ui.Style.plain().with_font(font_sans(12.0, ui.FACE_REGULAR)).with_color(pal.ink_muted))
+    let det_pad = v.style(ui.Style { pad: ui.Insets { left: 16.0, top: 0.0, right: 64.0, bottom: 4.0 } })
     v.col(key, ui.Box { w: .Fill, gap: 0.0 }) { mut v =>
         ui.kit.switch(mut v, "sw", title, checked, move msg, theme)
         if !detail.is_empty() {
@@ -640,6 +670,74 @@ pub fn progress_track<Msg>(
                 caps: ui.CAP_ROUND,
             }
             c.line(ui.canvas.Pt.new(x0, cy), ui.canvas.Pt.new(fx, cy), fill_st)
+        }
+    }
+}
+
+/// Playful 7-day rounded vertical capsule bar chart with spring-animated bars.
+pub fn draw_vbar_chart<Msg>(
+    mut v: ui.View<Msg>,
+    pal: VoxPal,
+    key: str,
+    values: [u64; 7],
+    labels: [str; 7],
+    w: f32,
+    h: f32,
+) {
+    let max_v: u64 = 1u64
+    for i in 0..7u64 {
+        if values[i] > max_v { max_v = values[i] }
+    }
+    let s0 = v.spring("${key}_0", values[0].to_f32() / max_v.to_f32(), motion.SETTLE)
+    let s1 = v.spring("${key}_1", values[1].to_f32() / max_v.to_f32(), motion.SETTLE)
+    let s2 = v.spring("${key}_2", values[2].to_f32() / max_v.to_f32(), motion.SETTLE)
+    let s3 = v.spring("${key}_3", values[3].to_f32() / max_v.to_f32(), motion.SETTLE)
+    let s4 = v.spring("${key}_4", values[4].to_f32() / max_v.to_f32(), motion.SETTLE)
+    let s5 = v.spring("${key}_5", values[5].to_f32() / max_v.to_f32(), motion.SETTLE)
+    let s6 = v.spring("${key}_6", values[6].to_f32() / max_v.to_f32(), motion.SETTLE)
+    let ratios: [f32; 7] = [s0, s1, s2, s3, s4, s5, s6]
+
+    let col_w = w / 7.0
+    let bar_thick: f32 = if col_w > 64.0 { 28.0 } else if col_w > 34.0 { 22.0 } else { 16.0 }
+
+    v.col(key, ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+        v.canvas_static("bars", ui.Size.new(w, h)) { mut c =>
+            let top_pad = bar_thick * 0.5 + 4.0
+            let bot_y = h - bar_thick * 0.5 - 4.0
+            let span = if bot_y > top_pad { bot_y - top_pad } else { 1.0 }
+            for i in 0..7u64 {
+                let cx = (i.to_f32() + 0.5) * col_w
+                let track_st = ui.canvas.StrokeStyle {
+                    width: bar_thick,
+                    ink: pal.well,
+                    caps: ui.CAP_ROUND,
+                }
+                c.line(ui.canvas.Pt.new(cx, top_pad), ui.canvas.Pt.new(cx, bot_y), track_st)
+
+                let r = ratios[i]
+                let clamped = if r < 0.0 { 0.0 } else if r > 1.0 { 1.0 } else { r }
+                if values[i] > 0u64 {
+                    let bar_y = bot_y - span * (if clamped < 0.06 { 0.06 } else { clamped })
+                    let ink = if i == 6u64 { pal.accent_solid } else { pal.jade }
+                    let fg_st = ui.canvas.StrokeStyle {
+                        width: bar_thick,
+                        ink,
+                        caps: ui.CAP_ROUND,
+                    }
+                    c.line(ui.canvas.Pt.new(cx, bar_y), ui.canvas.Pt.new(cx, bot_y), fg_st)
+                }
+            }
+        }
+        v.row("lbls", ui.Box { w: .Fixed { pt: w }, align: .Center }) { mut v =>
+            for i in 0..7u64 {
+                let is_today = i == 6u64
+                let l_st = v.style(ui.Style.plain().with_font(font_tabular(11.5, if is_today { ui.FACE_SEMIBOLD } else { ui.FACE_REGULAR })).with_color(if is_today { pal.ink } else { pal.ink_muted }))
+                let v_st = v.style(ui.Style.plain().with_font(font_tabular(11.0, ui.FACE_MEDIUM)).with_color(if values[i] > 0u64 { pal.ink_sec } else { pal.ink_muted }))
+                v.col_ix(i, ui.Box { w: .Fixed { pt: col_w }, align: .Center, gap: 2.0 }) { mut v =>
+                    v.text("l", labels[i], l_st)
+                    v.text("v", if values[i] > 0u64 { format_u64_commas(values[i]) } else { "—" }, v_st)
+                }
+            }
         }
     }
 }
