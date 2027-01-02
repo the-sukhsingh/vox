@@ -7,3 +7,4 @@ scratch/
 .blood/
 package.lock
 dist/
+.agents/
