@@ -41,7 +41,7 @@ pub enum Msg {
     SelectMic { idx: i32 }
     ToggleDropdown { name: str }
 
-    // Transcripts
+    // Transcripts & Analytics
     UpdateHistorySearch { change: ui.FieldChange }
     SetHistoryFilter { ix: u64 }
     ToggleRawEntry { id: i64 }
@@ -52,6 +52,10 @@ pub enum Msg {
     RerunAiEntry { id: i64 }
     DeleteEntry { id: i64 }
     ClearUnsavedHistory
+    OpenHistoryLimitSettings
+    SetAnalyticsRange { ix: u64 }
+    SetTypingWpm { wpm: u32 }
+    ResetAnalytics
 
     // Models, Vocabulary & AI
     UpdateModelSearch { change: ui.FieldChange }
@@ -88,6 +92,8 @@ pub enum Msg {
     UpdateShortcutCancel { change: ui.FieldChange }
     SetChannelMode { ch: i32 }
     SetHistoryLimit { lim: u64 }
+    UpdateHistoryLimitDraft { change: ui.FieldChange }
+    ApplyHistoryLimitDraft
     SetPasteMethod { ix: u64 }
     ToggleKeepClipboard
     ToggleTrailingSpace
@@ -274,6 +280,7 @@ priv fn draw_main_studio(st: vox.engine.AppState, mut v: ui.View<Msg>) {
                     match st.active_tab {
                         .Studio => draw_ws_studio(st, theme, pal, mut v),
                         .Transcripts => draw_ws_transcripts(st, pal, mut v),
+                        .Analytics => draw_ws_analytics(st, pal, mut v),
                         .Models => draw_ws_models(st, pal, mut v),
                         .Vocabulary => draw_ws_vocabulary(st, theme, pal, mut v),
                         .AiCleanup => draw_ws_ai_cleanup(st, theme, pal, mut v),
@@ -336,12 +343,14 @@ priv fn draw_console_rail(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mut
         // 2. Navigation Rail (Authentic Hugeicons)
         v.col("nav", ui.Box { w: .Fill, gap: 3.5 }) { mut v =>
             let h_cnt = if st.history.is_empty() { "" } else { "${st.history.len()}" }
+            let a_cnt = if st.usage_events.is_empty() { "" } else { "${st.usage_events.len()}" }
             let m_cnt = "${st.installed_packs.len()}"
             let v_cnt = if st.settings.custom_words.is_empty() { "" } else { "${st.settings.custom_words.len()}" }
             let ai_cnt = if st.settings.post_process_enabled { "ON" } else { "" }
 
             vox.ui_theme.nav_item(mut v, pal, "n_studio", .Mic, "Dictation", "", st.active_tab is .Studio, .SelectTab { tab_ix: 0u64 })
             vox.ui_theme.nav_item(mut v, pal, "n_hist", .History, "History", h_cnt, st.active_tab is .Transcripts, .SelectTab { tab_ix: 1u64 })
+            vox.ui_theme.nav_item(mut v, pal, "n_ana", .BarChart, "Analytics", a_cnt, st.active_tab is .Analytics, .SelectTab { tab_ix: 6u64 })
             vox.ui_theme.nav_item(mut v, pal, "n_models", .Layers, "Models", m_cnt, st.active_tab is .Models, .SelectTab { tab_ix: 2u64 })
             vox.ui_theme.nav_item(mut v, pal, "n_vocab", .Book, "Vocabulary", v_cnt, st.active_tab is .Vocabulary, .SelectTab { tab_ix: 3u64 })
             vox.ui_theme.nav_item(mut v, pal, "n_ai", .Sparkle, "AI Polish", ai_cnt, st.active_tab is .AiCleanup, .SelectTab { tab_ix: 4u64 })
@@ -392,6 +401,7 @@ priv fn workspace_heading(tab: vox.types.StudioTab) -> (str, str) {
     match tab {
         .Studio => ("Dictation", "Speak anywhere with your global shortcut, or record and edit directly below."),
         .Transcripts => ("History", "Search past dictations, replay audio clips, compare AI edits, and re-paste."),
+        .Analytics => ("Analytics", "Time spent in Vox, estimated typing time saved, and the benefits of offline dictation."),
         .Models => ("Model Packs", "Compact ~32 MiB quantized INT4 Zipformer packs for 75+ offline languages."),
         .Vocabulary => ("Vocabulary", "Boost custom names, technical terms, and strip spoken filler words."),
         .AiCleanup => ("AI Polish", "Optional LLM grammar & formatting pass via local Ollama or cloud APIs."),
@@ -822,6 +832,8 @@ priv fn draw_quick_deck(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mut v
 priv fn draw_ws_transcripts(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mut v: ui.View<Msg>) {
     let pinned_cnt: u64 = 0u64
     for e in st.history { if e.saved { pinned_cnt += 1u64 } }
+    let unsaved_cnt = if st.history.len() > pinned_cnt { st.history.len() - pinned_cnt } else { 0u64 }
+    let lim = st.settings.history_limit
 
     v.row("hist_toolbar", ui.Box { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
         vox.ui_theme.input_field(
@@ -844,6 +856,40 @@ priv fn draw_ws_transcripts(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, m
         if st.history.len() > pinned_cnt {
             vox.ui_theme.btn(mut v, pal, "h_clr", .Some(.Trash), "Clear Unsaved", .Danger, .Md, .ClearUnsavedHistory)
         }
+    }
+
+    // Compact history limit status strip
+    let lim_st = v.style(ui.Style {
+        bg: .Some(pal.surface),
+        border_w: 1.0,
+        border: .Some(pal.line),
+        radius: 12.0,
+        corners: .Squircle,
+        pad: ui.Insets.xy(14.0, 9.0),
+    })
+    v.row("hist_limit_bar", ui.Box { w: .Fill, align: .Center, gap: 12.0, style: lim_st }) { mut v =>
+        let cap_lbl = if lim == 0u64 {
+            "$unsaved_cnt unsaved stored  ·  Unlimited"
+        } else {
+            "$unsaved_cnt / $lim unsaved stored"
+        }
+        let ratio = if lim == 0u64 {
+            0.0
+        } else {
+            let r = unsaved_cnt.to_f32() / lim.to_f32()
+            if r > 1.0 { 1.0 } else { r }
+        }
+        let fill_col = if lim > 0u64 && ratio >= 0.95 { pal.signal } else if lim > 0u64 && ratio >= 0.75 { pal.amber } else { pal.jade }
+        let c_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_tabular(12.0, ui.FACE_MEDIUM)).with_color(pal.ink_sec))
+        v.text("hl_txt", cap_lbl, c_st)
+        if lim > 0u64 {
+            vox.ui_theme.progress_track(mut v, pal, "hl_prog", ratio, fill_col, 140.0, 6.0)
+        }
+        if pinned_cnt > 0u64 {
+            vox.ui_theme.badge_pill(mut v, pal, "hl_pin", "$pinned_cnt pinned kept", .Accent)
+        }
+        v.spacer("hl_sp", .Fill, .Hug)
+        vox.ui_theme.btn(mut v, pal, "hl_cfg", .Some(.Sliders), "Adjust Limit", .Ghost, .Sm, .OpenHistoryLimitSettings)
     }
 
     let q = std.text.ascii_lower_str(st.history_search.trim())
@@ -929,6 +975,290 @@ priv fn draw_ws_transcripts(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, m
             v.text("et2", "Press ${st.settings.shortcut_transcribe} anywhere to dictate, or transcribe an audio file from Dictation.", t2)
         }
     }
+}
+
+// ============================================================================
+// Workspace 2b: Usage Analytics & Benefits
+// ============================================================================
+
+priv fn draw_kpi_card(
+    mut v: ui.View<Msg>,
+    pal: vox.ui_theme.VoxPal,
+    key: str,
+    icon: vox.ui_icons.Icon,
+    icon_col: ui.Color,
+    highlight_border: ui.Color,
+    label: str,
+    value: str,
+    sub: str,
+) {
+    let cst = v.style(ui.Style {
+        bg: .Some(pal.surface),
+        border_w: 1.0,
+        border: .Some(highlight_border),
+        radius: 15.0,
+        corners: .Squircle,
+        pad: ui.Insets.all(15.0),
+    })
+    v.col(key, ui.Box { gap: 6.0, style: cst }) { mut v =>
+        v.row("top", ui.Box { align: .Center, gap: 7.0 }) { mut v =>
+            vox.ui_icons.draw_icon(mut v, "ic", icon, 15.5, icon_col)
+            let l_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(12.0, ui.FACE_MEDIUM)).with_color(pal.ink_muted))
+            v.text("l", label, l_st)
+        }
+        let v_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_tabular(24.0, ui.FACE_BOLD)).with_color(pal.ink))
+        v.text("v", value, v_st)
+        let s_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(11.5, ui.FACE_REGULAR)).with_color(pal.ink_muted))
+        v.text("s", sub, s_st)
+    }
+}
+
+priv fn draw_benefit_row(
+    mut v: ui.View<Msg>,
+    pal: vox.ui_theme.VoxPal,
+    key: str,
+    icon: vox.ui_icons.Icon,
+    icon_col: ui.Color,
+    badge_bg: ui.Color,
+    title: str,
+    detail: str,
+) {
+    v.row(key, ui.Box { w: .Fill, align: .Center, gap: 11.0, pad: ui.Insets.xy(0.0, 2.0) }) { mut v =>
+        let ic_wrap = v.style(ui.Style {
+            bg: .Some(badge_bg),
+            radius: 10.0,
+            corners: .Squircle,
+        })
+        v.row("icw", ui.Box { w: .Fixed { pt: 32.0 }, h: .Fixed { pt: 32.0 }, align: .Center, justify: .Center, style: ic_wrap }) { mut v =>
+            vox.ui_icons.draw_icon(mut v, "ic", icon, 16.0, icon_col)
+        }
+        v.col("txt", ui.Box { w: .Fill, gap: 1.5 }) { mut v =>
+            let t_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(13.0, ui.FACE_SEMIBOLD)).with_color(pal.ink))
+            let d_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(11.5, ui.FACE_REGULAR)).with_color(pal.ink_muted))
+            v.text("t", title, t_st)
+            v.text("d", detail, d_st)
+        }
+    }
+}
+
+priv fn draw_ws_analytics(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mut v: ui.View<Msg>) {
+    let wpm = if st.settings.typing_wpm < 10u32 { 40u32 } else { st.settings.typing_wpm }
+    let s = vox.engine.compute_analytics(st.usage_events.view_of(), st.analytics_range, wpm, st.now_s)
+
+    let wpm_ix: u64 = match wpm {
+        30u32 => 0u64,
+        55u32 => 2u64,
+        70u32 => 3u64,
+        90u32 => 4u64,
+        _ => 1u64,
+    }
+
+    // Controls: timeframe selector + typing speed baseline
+    v.row("ana_toolbar", ui.Box { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+        vox.ui_theme.pill_tabs(
+            mut v,
+            pal,
+            "ana_range",
+            ["24h", "7 Days", "30 Days", "All Time"],
+            st.analytics_range,
+            { ix => .SetAnalyticsRange { ix } },
+        )
+        v.spacer("sp", .Fill, .Hug)
+        let wl = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(11.5, ui.FACE_MEDIUM)).with_color(pal.ink_muted))
+        v.text("wl", "Typing speed:", wl)
+        vox.ui_theme.pill_tabs(
+            mut v,
+            pal,
+            "ana_wpm",
+            ["30", "40", "55", "70", "90 WPM"],
+            wpm_ix,
+            { ix =>
+                let val = match ix {
+                    0u64 => 30u32,
+                    2u64 => 55u32,
+                    3u64 => 70u32,
+                    4u64 => 90u32,
+                    _ => 40u32,
+                }
+                .SetTypingWpm { wpm: val }
+            },
+        )
+        if !st.usage_events.is_empty() {
+            vox.ui_theme.btn(mut v, pal, "ana_rst", .Some(.Trash), "Reset Stats", .Ghost, .Sm, .ResetAnalytics)
+        }
+    }
+
+    if s.sessions == 0u64 {
+        let empty_box = v.style(ui.Style {
+            bg: .Some(pal.surface),
+            border_w: 1.0,
+            border: .Some(pal.line),
+            radius: 16.0,
+            corners: .Squircle,
+            pad: ui.Insets.xy(24.0, 44.0),
+        })
+        v.col("ana_empty", ui.Box { w: .Fill, align: .Center, gap: 12.0, style: empty_box }) { mut v =>
+            vox.ui_icons.draw_icon(mut v, "eic", .BarChart, 30.0, pal.ink_muted)
+            let t1 = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(15.5, ui.FACE_SEMIBOLD)).with_color(pal.ink))
+            let t2 = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(12.5, ui.FACE_REGULAR)).with_color(pal.ink_muted))
+            let msg = if st.usage_events.is_empty() {
+                "No analytics recorded yet"
+            } else {
+                "No dictation activity in this time range"
+            }
+            v.text("et1", msg, t1)
+            v.text("et2", "Every live dictation and file transcription updates your time spent, speed, and time saved — even after history is pruned.", t2)
+            if st.usage_events.is_empty() {
+                vox.ui_theme.btn(mut v, pal, "ego", .Some(.Mic), "Start Dictating", .Primary, .Md, .SelectTab { tab_ix: 0u64 })
+            }
+        }
+        return
+    }
+
+    let saved_str = vox.ui_theme.format_duration_human(s.time_saved_secs)
+    let vox_str = vox.ui_theme.format_duration_human(s.vox_time_secs)
+    let speak_str = vox.ui_theme.format_duration_human(s.speaking_secs)
+    let proc_str = vox.ui_theme.format_duration_human(s.processing_secs)
+    let typing_str = vox.ui_theme.format_duration_human(s.est_typing_secs)
+    let dict_wpm_i = (s.dictation_wpm + 0.5).to_i64()
+    let mult_t = (s.speed_multiplier * 10.0 + 0.5).to_i64()
+    let mult_str = if mult_t > 0i64 { "${mult_t / 10i64}.${mult_t % 10i64}x" } else { "—" }
+    let pct_saved: i64 = if s.est_typing_secs > 0.0 {
+        let p = ((s.time_saved_secs / s.est_typing_secs) * 100.0 + 0.5).to_i64()
+        if p > 100i64 { 100i64 } else if p < 0i64 { 0i64 } else { p }
+    } else { 0i64 }
+    let pages_t = (s.words.to_f64() / 300.0 * 10.0 + 0.5).to_i64()
+    let pages_str = "${pages_t / 10i64}.${pages_t % 10i64}"
+    let avg_proc_t = (s.avg_processing_secs * 10.0 + 0.5).to_i64()
+    let avg_proc_str = "${avg_proc_t / 10i64}.${avg_proc_t % 10i64}s"
+    let local_audio_str = vox.ui_theme.format_duration_human(s.speaking_secs + s.file_audio_secs)
+
+    // Hero KPI Row
+    v.grid("ana_kpis", ui.Box { h: .Hug, gap: 12.0 }, [
+        ui.GridTrack.Fr { n: 1.0 },
+        ui.GridTrack.Fr { n: 1.0 },
+        ui.GridTrack.Fr { n: 1.0 },
+        ui.GridTrack.Fr { n: 1.0 },
+    ]) { mut v =>
+        draw_kpi_card(
+            mut v, pal, "kpi_saved", .Zap, pal.jade, pal.jade_line,
+            "Time Saved", saved_str,
+            "$pct_saved% less vs $wpm WPM",
+        )
+        draw_kpi_card(
+            mut v, pal, "kpi_spent", .Clock, pal.accent, pal.line,
+            "Time on Vox", vox_str,
+            "$speak_str speak · $proc_str proc",
+        )
+        draw_kpi_card(
+            mut v, pal, "kpi_words", .Mic, pal.ink, pal.line,
+            "Words Delivered", vox.ui_theme.format_u64_commas(s.words),
+            "${s.sessions} clips · ${s.active_days}d active",
+        )
+        draw_kpi_card(
+            mut v, pal, "kpi_speed", .BarChart, pal.amber, pal.line,
+            "Speed Gain", mult_str,
+            if dict_wpm_i > 0i64 { "$dict_wpm_i WPM spoken" } else { "File transcriptions" },
+        )
+    }
+
+    // Middle Row: 7-Day Activity + Benefits Breakdown
+    v.grid("ana_mid", ui.Box { h: .Hug, gap: 14.0 }, [
+        ui.GridTrack.Fr { n: 1.0 },
+        ui.GridTrack.Fr { n: 1.0 },
+    ]) { mut v =>
+        vox.ui_theme.panel(
+            mut v, pal, "ana_days",
+            "Last 7 Days",
+            "Daily words delivered across rolling 24-hour windows.",
+        ) { mut v =>
+            let max_w: u64 = 1u64
+            for d in s.daily {
+                if d.words > max_w { max_w = d.words }
+            }
+            for i in 0..s.daily.len() {
+                let d = s.daily[i]
+                let ratio = d.words.to_f32() / max_w.to_f32()
+                let is_today = i == 6u64
+                v.row("day_$i", ui.Box { w: .Fill, align: .Center, gap: 9.0 }) { mut v =>
+                    let lb_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_tabular(11.5, if is_today { ui.FACE_SEMIBOLD } else { ui.FACE_REGULAR })).with_color(if is_today { pal.ink } else { pal.ink_muted }))
+                    v.row("dlw", ui.Box { w: .Fixed { pt: 46.0 } }) { mut v =>
+                        v.text("lb", d.label, lb_st)
+                    }
+                    vox.ui_theme.progress_track(
+                        mut v, pal, "dbar_$i", ratio,
+                        if is_today { pal.accent } else { pal.jade },
+                        112.0, 7.0,
+                    )
+                    v.spacer("dsp", .Fill, .Hug)
+                    let val_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_tabular(11.5, ui.FACE_MEDIUM)).with_color(if d.words > 0u64 { pal.ink_sec } else { pal.ink_muted }))
+                    v.text("dv", "${vox.ui_theme.format_u64_commas(d.words)} w", val_st)
+                }
+            }
+        }
+
+        vox.ui_theme.panel(
+            mut v, pal, "ana_benefits",
+            "Why Vox Pays Off",
+            "Tangible time, privacy, and effort gains in this period.",
+        ) { mut v =>
+            draw_benefit_row(
+                mut v, pal, "ben_time", .Clock, pal.jade, pal.jade_soft,
+                "Manual Typing Equivalent: $typing_str",
+                "Compressed into $vox_str on Vox, saving $saved_str overall.",
+            )
+            vox.ui_theme.hairline(mut v, pal, "bd1")
+            draw_benefit_row(
+                mut v, pal, "ben_keys", .Keyboard, pal.accent, pal.accent_soft,
+                "${vox.ui_theme.format_u64_commas(s.chars)} Keystrokes Avoided",
+                "Roughly $pages_str pages of text delivered straight to your cursor.",
+            )
+            vox.ui_theme.hairline(mut v, pal, "bd2")
+            draw_benefit_row(
+                mut v, pal, "ben_priv", .Shield, pal.jade, pal.jade_soft,
+                "100% Local & Private Audio",
+                "$local_audio_str of audio across ${s.sessions} clips processed offline on your PC.",
+            )
+            vox.ui_theme.hairline(mut v, pal, "bd3")
+            draw_benefit_row(
+                mut v, pal, "ben_ai", .Sparkle, pal.amber, pal.amber_soft,
+                "Fast Finalization & Polish",
+                "Avg $avg_proc_str per clip · ${s.ai_sessions} AI-polished · ${s.file_sessions} audio files.",
+            )
+        }
+    }
+
+    // Bottom Panel: Top Languages + Transparent Methodology Note
+    if !s.top_langs.is_empty() {
+        vox.ui_theme.panel(
+            mut v, pal, "ana_langs",
+            "Languages Used",
+            "Breakdown by words delivered across your installed TinyASR packs.",
+        ) { mut v =>
+            let max_lw: u64 = 1u64
+            for lg in s.top_langs {
+                if lg.words > max_lw { max_lw = lg.words }
+            }
+            for i in 0..s.top_langs.len() {
+                let lg = s.top_langs[i]
+                let ratio = lg.words.to_f32() / max_lw.to_f32()
+                let share = if s.words > 0u64 { (lg.words * 100u64) / s.words } else { 0u64 }
+                v.row("lg_$i", ui.Box { w: .Fill, align: .Center, gap: 10.0 }) { mut v =>
+                    vox.ui_theme.badge_pill(mut v, pal, "lcode", lg.language, .Jade)
+                    vox.ui_theme.progress_track(mut v, pal, "lbar_$i", ratio, pal.accent, 180.0, 7.0)
+                    let m_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_tabular(12.0, ui.FACE_MEDIUM)).with_color(pal.ink_sec))
+                    v.text("lm", "${vox.ui_theme.format_u64_commas(lg.words)} words  ·  ${lg.sessions} clips  ·  $share%", m_st)
+                }
+            }
+        }
+    }
+
+    let note_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(11.5, ui.FACE_REGULAR)).with_color(pal.ink_muted))
+    v.text(
+        "ana_note",
+        "Time saved = estimated manual typing time (words ÷ $wpm WPM) minus active Vox time (speaking + processing). Analytics are stored independently so pruning or clearing history never erases your stats.",
+        note_st,
+    )
 }
 
 // ============================================================================
@@ -1745,6 +2075,47 @@ priv fn draw_sys_engine(st: vox.engine.AppState, theme: ui.tokens.Theme, pal: vo
             vox.ui_theme.pill_tabs(mut v, pal, "ret_p", ["Match Limit", "3 Days", "2 Weeks", "3 Months", "Text Only"], ret_ix, { ix => .SetRetention { ix } })
         }
 
+        vox.ui_theme.hairline(mut v, pal, "hl_div")
+        let lim = st.settings.history_limit
+        let lim_ix: u64 = match lim {
+            25u64 => 0u64,
+            50u64 => 1u64,
+            100u64 => 2u64,
+            250u64 => 3u64,
+            500u64 => 4u64,
+            0u64 => 5u64,
+            _ => 99u64,
+        }
+        v.row("hl_preset_row", ui.Box { align: .Center, gap: 12.0 }) { mut v =>
+            v.text("l", "History Limit:", ls)
+            vox.ui_theme.pill_tabs(mut v, pal, "hl_p", ["25", "50", "100", "250", "500", "Unlimited"], lim_ix, { ix =>
+                let target = match ix {
+                    0u64 => 25u64,
+                    1u64 => 50u64,
+                    2u64 => 100u64,
+                    3u64 => 250u64,
+                    4u64 => 500u64,
+                    _ => 0u64,
+                }
+                .SetHistoryLimit { lim: target }
+            })
+        }
+        v.row("hl_custom_row", ui.Box { w: .Fill, align: .Center, gap: 10.0 }) { mut v =>
+            v.text("cl", "Custom limit:", ls)
+            vox.ui_theme.input_field(
+                mut v,
+                pal,
+                "hist_lim_in",
+                "0 = unlimited",
+                vox.engine.field_view(st, "hist_lim_in", st.history_limit_draft),
+                .Fixed { pt: 140.0 },
+                { move change => .UpdateHistoryLimitDraft { change } },
+            )
+            vox.ui_theme.btn(mut v, pal, "hl_apply", .Some(.Check), "Apply", .Surface, .Md, .ApplyHistoryLimitDraft)
+            let note_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(11.5, ui.FACE_REGULAR)).with_color(pal.ink_muted))
+            v.text("hn", "0 = unlimited. Pinned items & analytics are preserved.", note_st)
+        }
+
         vox.ui_theme.hairline(mut v, pal, "sh_div")
         vox.ui_theme.toggle_row(mut v, pal, theme, "sw_auto", "Launch Vox on Windows Startup", "Starts Vox automatically when you sign into Windows.", st.settings.autostart_enabled, .ToggleAutostart)
         vox.ui_theme.toggle_row(mut v, pal, theme, "sw_hid", "Start Minimized to Tray on Startup", "Applies --start-hidden when launched by Windows Startup.", st.settings.start_hidden, .ToggleStartHidden)
@@ -1872,11 +2243,26 @@ test "draw_window renders Hugeicons UI, Quick Deck, centered Notch, and all tabs
         duration_secs: 2.4,
     })
 
+    st.now_s = 1700003600i64
+    st.usage_events.push(vox.types.UsageEvent {
+        id: 1i64,
+        timestamp: 1700000000i64,
+        source: "live",
+        duration_secs: 45.0,
+        processing_secs: 2.5,
+        words: 110u64,
+        chars: 620u64,
+        ai_polished: true,
+        language: "en",
+        model_id: "en-es-it-pt",
+    })
+
     for theme_mode in [vox.types.UiTheme.Dark, vox.types.UiTheme.Light] {
         st.settings.ui_theme = theme_mode
         for tab in [
             vox.types.StudioTab.Studio,
             vox.types.StudioTab.Transcripts,
+            vox.types.StudioTab.Analytics,
             vox.types.StudioTab.Models,
             vox.types.StudioTab.Vocabulary,
             vox.types.StudioTab.AiCleanup,

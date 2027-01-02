@@ -157,6 +157,9 @@ priv fn handle_msg(
         .PollHw => {
             vox.engine.poll_recording_tick(mut st)
             vox.engine.expire_flash(mut st)
+            if st.active_tab is .Analytics {
+                st.now_s = std.sys.Clock.wall().ns / 1_000_000_000
+            }
 
             // Keep active monitor work-area synced so the floating Notch stays dead-center
             let wx: f32 = st.work_x
@@ -321,8 +324,30 @@ priv fn handle_msg(
                 2u64 => .Models,
                 3u64 => .Vocabulary,
                 4u64 => .AiCleanup,
+                6u64 => .Analytics,
                 _ => .System,
             }
+            if st.active_tab is .Analytics {
+                st.now_s = std.sys.Clock.wall().ns / 1_000_000_000
+                st.usage_events = vox.storage.list_usage_events(st.paths) catch { _ => st.usage_events.clone() }
+            }
+        }
+        .OpenHistoryLimitSettings => {
+            st.active_tab = .System
+            st.system_subtab = 2u64
+        }
+        .SetAnalyticsRange { ix } => {
+            st.analytics_range = ix
+            st.now_s = std.sys.Clock.wall().ns / 1_000_000_000
+        }
+        .SetTypingWpm { wpm } => {
+            st.settings.typing_wpm = wpm
+            persist(st)
+        }
+        .ResetAnalytics => {
+            let _ = vox.storage.clear_usage_events(st.paths) catch { _ => () }
+            st.usage_events.clear()
+            st.status_msg = "Analytics cleared"
         }
         .ToggleDictate { post_process } => {
             if st.phase is .Recording { vox.engine.stop_and_deliver(mut st) } else { vox.engine.start_recording(mut st, post_process) }
@@ -655,7 +680,33 @@ priv fn handle_msg(
             persist(st)
         }
         .SetChannelMode { ch } => { st.settings.channel_mode = ch; persist(st) },
-        .SetHistoryLimit { lim } => { st.settings.history_limit = lim; persist(st) },
+        .SetHistoryLimit { lim } => {
+            st.settings.history_limit = lim
+            st.history_limit_draft = "$lim"
+            persist(st)
+            let _ = vox.storage.prune_history(st.paths, st.settings) catch { _ => () }
+            st.history = vox.storage.list_history(st.paths) catch { _ => st.history.clone() }
+            st.status_msg = if lim == 0u64 { "History limit: Unlimited" } else { "History limit set to $lim" }
+        }
+        .UpdateHistoryLimitDraft { change } => {
+            let cur = st.history_limit_draft.clone()
+            st.history_limit_draft = vox.engine.field_edit(mut st, "hist_lim_in", cur, change)
+        }
+        .ApplyHistoryLimitDraft => {
+            match vox.ui_theme.parse_u64_strict(st.history_limit_draft) {
+                .Some(lim) => {
+                    st.settings.history_limit = lim
+                    st.history_limit_draft = "$lim"
+                    persist(st)
+                    let _ = vox.storage.prune_history(st.paths, st.settings) catch { _ => () }
+                    st.history = vox.storage.list_history(st.paths) catch { _ => st.history.clone() }
+                    st.status_msg = if lim == 0u64 { "History limit: Unlimited" } else { "History limit set to $lim" }
+                }
+                .None => {
+                    st.status_msg = "Enter a number (0 for unlimited)"
+                }
+            }
+        }
         .SetPasteMethod { ix } => {
             st.settings.paste_method = match ix {
                 0u64 => .CtrlV,
@@ -704,6 +755,8 @@ priv fn handle_msg(
                 0u64 => .PreserveLimit, 1u64 => .Days3, 2u64 => .Weeks2, 3u64 => .Months3, _ => .Never,
             }
             persist(st)
+            let _ = vox.storage.prune_history(st.paths, st.settings) catch { _ => () }
+            st.history = vox.storage.list_history(st.paths) catch { _ => st.history.clone() }
         }
         .ToggleAutostart => {
             st.settings.autostart_enabled = !st.settings.autostart_enabled
@@ -750,6 +803,7 @@ priv fn handle_msg(
             let def = vox.types.default_settings()
             def.onboarding_done = st.settings.onboarding_done
             st.settings = def
+            st.history_limit_draft = "${st.settings.history_limit}"
             vox.engine.sync_shortcuts_to_hook(st)
             persist(st)
         }
@@ -793,7 +847,9 @@ pub fn main() -> u8 {
         if args.debug { settings.debug_mode = true }
 
         let st = vox.engine.new_state(move paths, settings, args.start_hidden)
+        st.now_s = std.sys.Clock.wall().ns / 1_000_000_000
         st.history = vox.storage.list_history(st.paths) catch { _ => [] }
+        st.usage_events = vox.storage.list_usage_events(st.paths) catch { _ => [] }
         vox.engine.refresh_devices(mut st)
         vox.engine.refresh_installed(mut st)
         {
