@@ -290,61 +290,62 @@ priv fn draw_main_studio(st: vox.engine.AppState, mut v: ui.View<Msg>) {
 }
 
 priv fn draw_floating_topbar(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mut v: ui.View<Msg>) {
-    let bar_st = v.style(ui.Style {
-        pad: ui.Insets { left: 28.0, top: 12.0, right: 148.0, bottom: 8.0 },
-    })
     let (phase_lbl, _, tone) = phase_meta(st, pal)
     let is_rec = st.phase is .Recording
     let rec_secs = st.recorded_pcm.len() / 16000u64
+    let outer_pad = v.style(ui.Style { pad: ui.Insets { left: 24.0, top: 8.0, right: 24.0, bottom: 4.0 } })
 
-    v.row("topbar", ui.Box { w: .Fill, h: .Fixed { pt: 62.0 }, align: .Center, gap: 14.0, style: bar_st }) { mut v =>
-        // Chunky 3D coral brand mark
-        let mark_lip = v.style(ui.Style {
-            bg: .Some(pal.accent_lip),
-            radius: 14.0,
-            corners: .Squircle,
-            pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 3.0 },
-            shadow_blur: if pal.is_dark { 0.0 } else { 10.0 },
-            shadow_dy: if pal.is_dark { 0.0 } else { 4.0 },
-            shadow_alpha: if pal.is_dark { 0.0 } else { 0.16 },
-        })
-        let mark_face = v.style(ui.Style {
-            bg: .Some(pal.accent_solid),
-            border_w: 1.0,
-            border: .Some(ui.Color.srgb(255u8, 255u8, 255u8, 0.25)),
-            radius: 13.0,
-            corners: .Squircle,
-        })
-        v.row("brand", ui.Box { align: .Center, gap: 12.0 }) { mut v =>
-            v.on_click(.SelectTab { tab_ix: 0u64 })
-            v.row("mlip", ui.Box { w: .Hug, h: .Hug, style: mark_lip }) { mut v =>
-                v.row("mcap", ui.Box { w: .Fixed { pt: 38.0 }, h: .Fixed { pt: 38.0 }, align: .Center, justify: .Center, style: mark_face }) { mut v =>
-                    vox.ui_icons.draw_icon_w(mut v, "bw", .BrandWave, 20.0, pal.on_solid, 2.2)
+    v.row("topbar", ui.Box { w: .Fill, h: .Fixed { pt: 56.0 }, align: .Center, style: outer_pad }) { mut v =>
+        v.spacer("tl", .Fill, .Hug)
+        v.row("tinner", ui.Box { w: .Fixed { pt: vox.ui_theme.CONTENT_MAX_W }, align: .Center, gap: 12.0 }) { mut v =>
+            // Chunky 3D coral brand mark
+            let mark_lip = v.style(ui.Style {
+                bg: .Some(pal.accent_lip),
+                radius: 13.0,
+                corners: .Squircle,
+                pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 3.0 },
+                shadow_blur: if pal.is_dark { 0.0 } else { 10.0 },
+                shadow_dy: if pal.is_dark { 0.0 } else { 4.0 },
+                shadow_alpha: if pal.is_dark { 0.0 } else { 0.15 },
+            })
+            let mark_face = v.style(ui.Style {
+                bg: .Some(pal.accent_solid),
+                border_w: 1.0,
+                border: .Some(ui.Color.srgb(255u8, 255u8, 255u8, 0.25)),
+                radius: 12.0,
+                corners: .Squircle,
+            })
+            v.row("brand", ui.Box { align: .Center, gap: 10.0 }) { mut v =>
+                v.on_click(.SelectTab { tab_ix: 0u64 })
+                v.row("mlip", ui.Box { w: .Hug, h: .Hug, style: mark_lip }) { mut v =>
+                    v.row("mcap", ui.Box { w: .Fixed { pt: 34.0 }, h: .Fixed { pt: 34.0 }, align: .Center, justify: .Center, style: mark_face }) { mut v =>
+                        vox.ui_icons.draw_icon_w(mut v, "bw", .BrandWave, 18.0, pal.on_solid, 1.7)
+                    }
+                }
+                v.col("btxt", ui.Box { gap: 0.0 }) { mut v =>
+                    let t_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_display(18.0, ui.FACE_SEMIBOLD)).with_color(pal.ink))
+                    let s_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(11.0, ui.FACE_REGULAR)).with_color(pal.ink_muted))
+                    v.text("nm", "Vox", t_st)
+                    v.text("sub", "Local voice studio", s_st)
                 }
             }
-            v.col("btxt", ui.Box { gap: 0.0 }) { mut v =>
-                let t_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_display(20.0, ui.FACE_SEMIBOLD)).with_color(pal.ink))
-                let s_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(11.5, ui.FACE_REGULAR)).with_color(pal.ink_muted))
-                v.text("nm", "Vox", t_st)
-                v.text("sub", "Local voice studio", s_st)
+
+            v.spacer("tsp", .Fill, .Hug)
+
+            if is_rec {
+                vox.ui_theme.badge_pill(mut v, pal, "tp_live", "$phase_lbl ${vox.ui_theme.format_mm_ss(rec_secs)}", tone)
+            } else {
+                vox.ui_theme.badge_pill(mut v, pal, "tp_ready", if st.status_msg.is_empty() || st.status_msg == "Ready" { "Ready" } else { st.status_msg.clone() }, .Jade)
             }
+            vox.ui_theme.badge_pill(mut v, pal, "tp_pack", st.settings.selected_model.clone(), .Mono)
         }
-
-        v.spacer("tsp", .Fill, .Hug)
-
-        // Status pill + active model pill
-        if is_rec {
-            vox.ui_theme.badge_pill(mut v, pal, "tp_live", "$phase_lbl ${vox.ui_theme.format_mm_ss(rec_secs)}", tone)
-        } else {
-            vox.ui_theme.badge_pill(mut v, pal, "tp_ready", if st.status_msg.is_empty() || st.status_msg == "Ready" { "Ready" } else { st.status_msg.clone() }, .Jade)
-        }
-        vox.ui_theme.badge_pill(mut v, pal, "tp_pack", st.settings.selected_model.clone(), .Mono)
+        v.spacer("tr", .Fill, .Hug)
     }
 }
 
 priv fn draw_floating_dock(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mut v: ui.View<Msg>) {
     let wrap_st = v.style(ui.Style {
-        pad: ui.Insets { left: 20.0, top: 4.0, right: 20.0, bottom: 16.0 },
+        pad: ui.Insets { left: 20.0, top: 2.0, right: 20.0, bottom: 12.0 },
     })
     let dock_lip = v.style(ui.Style {
         bg: .Some(pal.bevel),
@@ -402,10 +403,10 @@ priv fn draw_subpage_header(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, m
     let is_rec = st.phase is .Recording
     let is_busy = (st.phase is .Transcribing) || (st.phase is .PostProcessing)
 
-    v.row("ws_hero", ui.Box { w: .Fill, align: .Center, gap: 16.0, pad: ui.Insets { left: 2.0, top: 0.0, right: 2.0, bottom: 2.0 } }) { mut v =>
+    v.row("ws_hero", ui.Box { w: .Fill, align: .Center, gap: 14.0, pad: ui.Insets { left: 2.0, top: 0.0, right: 2.0, bottom: 0.0 } }) { mut v =>
         v.col("titles", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
-            let t_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_display(26.0, ui.FACE_SEMIBOLD)).with_color(pal.ink))
-            let s_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(13.0, ui.FACE_REGULAR)).with_color(pal.ink_muted))
+            let t_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_display(22.0, ui.FACE_SEMIBOLD)).with_color(pal.ink))
+            let s_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(12.5, ui.FACE_REGULAR)).with_color(pal.ink_muted))
             v.text("wt", title, t_st)
             v.text("ws", subtitle, s_st)
         }
@@ -425,11 +426,10 @@ priv fn draw_subpage_header(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, m
 
 priv fn draw_compact_dl_strip(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mut v: ui.View<Msg>) {
     let (ratio, prog_txt) = dl_progress_info(st)
-    let pad_st = v.style(ui.Style { pad: ui.Insets.xy(28.0, 4.0) })
-    v.row("dl_strip_wrap", ui.Box { w: .Fill, style: pad_st }) { mut v =>
-        vox.ui_theme.float_card(mut v, pal, "dl_strip", pal.amber_soft, pal.amber_lip, pal.amber_line, ui.Insets.xy(16.0, 10.0), 3.0, 0.0) { mut v =>
+    vox.ui_theme.centered_row(mut v, "dl_strip_wrap", ui.Insets.xy(24.0, 2.0)) { mut v =>
+        vox.ui_theme.float_card(mut v, pal, "dl_strip", pal.amber_soft, pal.amber_lip, pal.amber_line, ui.Insets.xy(16.0, 8.0), 3.0, 0.0) { mut v =>
             v.row("r", ui.Box { w: .Fill, align: .Center, gap: 10.0 }) { mut v =>
-                vox.ui_icons.draw_icon_w(mut v, "dlic", .Download, 15.0, pal.amber, 2.0)
+                vox.ui_icons.draw_icon_w(mut v, "dlic", .Download, 14.0, pal.amber, 1.35)
                 let lbl = if st.active_dl_label.is_empty() { "Downloading" } else { "Downloading ${st.active_dl_label}" }
                 let t_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(12.5, ui.FACE_SEMIBOLD)).with_color(pal.ink))
                 v.text("dln", lbl, t_st)
@@ -444,11 +444,10 @@ priv fn draw_compact_dl_strip(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal,
 
 priv fn draw_notice_strip(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mut v: ui.View<Msg>) {
     let n = st.notices[0]
-    let pad_st = v.style(ui.Style { pad: ui.Insets.xy(28.0, 4.0) })
-    v.row("notice_outer", ui.Box { w: .Fill, style: pad_st }) { mut v =>
-        vox.ui_theme.float_card(mut v, pal, "notice_card", pal.amber_soft, pal.amber_lip, pal.amber_line, ui.Insets.xy(16.0, 10.0), 3.0, 0.0) { mut v =>
+    vox.ui_theme.centered_row(mut v, "notice_outer", ui.Insets.xy(24.0, 2.0)) { mut v =>
+        vox.ui_theme.float_card(mut v, pal, "notice_card", pal.amber_soft, pal.amber_lip, pal.amber_line, ui.Insets.xy(16.0, 8.0), 3.0, 0.0) { mut v =>
             v.row("notice_row", ui.Box { w: .Fill, align: .Center, gap: 10.0 }) { mut v =>
-                vox.ui_icons.draw_icon_w(mut v, "nic", .Alert, 16.0, pal.amber, 1.9)
+                vox.ui_icons.draw_icon_w(mut v, "nic", .Alert, 15.0, pal.amber, 1.35)
                 let t_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(12.5, ui.FACE_SEMIBOLD)).with_color(pal.ink))
                 let d_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(12.5, ui.FACE_REGULAR)).with_color(pal.ink_sec))
                 v.text("nt", n.title, t_st)
@@ -503,7 +502,7 @@ priv fn draw_ws_studio(st: vox.engine.AppState, _theme: ui.tokens.Theme, pal: vo
                     ) { mut v =>
                         v.row("r", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
                             if sel {
-                                vox.ui_icons.draw_icon_w(mut v, "ck", .Check, 13.0, pal.accent, 2.2)
+                                vox.ui_icons.draw_icon_w(mut v, "ck", .Check, 12.0, pal.accent, 1.55)
                             }
                             v.text("t", names[i], l_st)
                         }
@@ -689,7 +688,7 @@ priv fn draw_ws_studio(st: vox.engine.AppState, _theme: ui.tokens.Theme, pal: vo
             // Sleek Audio File Bar (3D floating card)
             vox.ui_theme.float_card(mut v, pal, "file_bar_card", pal.surface, pal.bevel, pal.line, ui.Insets.xy(18.0, 14.0), 4.0, 0.0) { mut v =>
                 v.row("file_bar", ui.Box { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
-                    vox.ui_icons.draw_icon_w(mut v, "fa_ic", .FileAudio, 18.0, pal.ink_muted, 1.8)
+                    vox.ui_icons.draw_icon_w(mut v, "fa_ic", .FileAudio, 16.0, pal.ink_muted, 1.3)
                     let fl_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(13.0, ui.FACE_SEMIBOLD)).with_color(pal.ink))
                     v.text("fl", "Audio file", fl_st)
                     vox.ui_theme.input_field(
@@ -768,7 +767,7 @@ priv fn draw_quick_pad_2x2(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mu
             .CycleInstalledModel,
         ) { mut v =>
             v.row("top", ui.Box { align: .Center, gap: 6.0 }) { mut v =>
-                vox.ui_icons.draw_icon_w(mut v, "ic", .Layers, 14.0, pal.ink_muted, 1.8)
+                vox.ui_icons.draw_icon_w(mut v, "ic", .Layers, 13.5, pal.ink_muted, 1.3)
                 v.text("k", "Model pack", k_st)
             }
             v.text("v", st.settings.selected_model, v_st)
@@ -781,10 +780,10 @@ priv fn draw_quick_pad_2x2(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mu
             .CycleMic,
         ) { mut v =>
             v.row("top", ui.Box { align: .Center, gap: 6.0 }) { mut v =>
-                vox.ui_icons.draw_icon_w(mut v, "ic", .Mic, 14.0, pal.ink_muted, 1.8)
+                vox.ui_icons.draw_icon_w(mut v, "ic", .Mic, 13.5, pal.ink_muted, 1.3)
                 v.text("k", "Microphone", k_st)
             }
-            v.text("v", active_mic_short(st, 24u64), v_st)
+            v.text("v", active_mic_short(st, 19u64), v_st)
         }
 
         // Auto AI polish tile
@@ -799,7 +798,7 @@ priv fn draw_quick_pad_2x2(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mu
             .TogglePostProcess,
         ) { mut v =>
             v.row("top", ui.Box { align: .Center, gap: 6.0 }) { mut v =>
-                vox.ui_icons.draw_icon_w(mut v, "ic", .Sparkle, 14.0, if ai_on { pal.accent } else { pal.ink_muted }, 1.8)
+                vox.ui_icons.draw_icon_w(mut v, "ic", .Sparkle, 13.5, if ai_on { pal.accent } else { pal.ink_muted }, 1.3)
                 v.text("k", "Auto AI polish", k_st)
             }
             v.text("v", if ai_on { "Enabled" } else { "Off" }, ai_val_st)
@@ -818,7 +817,7 @@ priv fn draw_quick_pad_2x2(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mu
             if rec_hk { .CancelShortcutCapture } else { .StartShortcutCapture { slot: 1u8 } },
         ) { mut v =>
             v.row("top", ui.Box { align: .Center, gap: 6.0 }) { mut v =>
-                vox.ui_icons.draw_icon_w(mut v, "ic", .Keyboard, 14.0, if rec_hk { pal.signal } else { pal.ink_muted }, 1.8)
+                vox.ui_icons.draw_icon_w(mut v, "ic", .Keyboard, 13.5, if rec_hk { pal.signal } else { pal.ink_muted }, 1.3)
                 v.text("k", if rec_hk { "Press keys" } else { "Shortcut" }, hk_lbl_st)
             }
             let hk_txt = if rec_hk { "Click to cancel" } else if st.settings.shortcut_transcribe.is_empty() { "Click to set" } else { st.settings.shortcut_transcribe.clone() }
@@ -843,7 +842,7 @@ priv fn draw_time_saved_peek(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, 
         .SelectTab { tab_ix: 6u64 },
     ) { mut v =>
         v.row("top", ui.Box { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
-            vox.ui_icons.draw_icon_w(mut v, "zic", .Zap, 16.0, pal.jade, 2.0)
+            vox.ui_icons.draw_icon_w(mut v, "zic", .Zap, 15.0, pal.jade, 1.45)
             let k_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(12.5, ui.FACE_SEMIBOLD)).with_color(pal.jade))
             v.text("k", "Time saved", k_st)
             v.spacer("sp", .Fill, .Hug)
@@ -997,7 +996,7 @@ priv fn draw_ws_transcripts(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, m
                 let ic_wrap = v.style(ui.Style { bg: .Some(pal.well), border_w: 1.0, border: .Some(pal.line_strong), radius: 16.0, corners: .Squircle })
                 v.row("eic_lip", ui.Box { w: .Hug, h: .Hug, style: ic_lip }) { mut v =>
                     v.row("eicw", ui.Box { w: .Fixed { pt: 52.0 }, h: .Fixed { pt: 52.0 }, align: .Center, justify: .Center, style: ic_wrap }) { mut v =>
-                        vox.ui_icons.draw_icon_w(mut v, "eic", .History, 24.0, pal.ink_muted, 1.8)
+                        vox.ui_icons.draw_icon_w(mut v, "eic", .History, 22.0, pal.ink_muted, 1.35)
                     }
                 }
                 let t1 = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(16.0, ui.FACE_SEMIBOLD)).with_color(pal.ink))
@@ -1025,10 +1024,10 @@ priv fn draw_stat_tile(
     value: str,
     sub: str,
 ) {
-    vox.ui_theme.float_card(mut v, pal, key, pal.surface, pal.bevel, pal.line, ui.Insets.all(16.0), 3.5, 4.0) { mut v =>
-        let l_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(12.0, ui.FACE_MEDIUM)).with_color(pal.ink_muted))
-        let v_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_tabular(22.0, ui.FACE_SEMIBOLD)).with_color(pal.ink))
-        let s_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(11.5, ui.FACE_REGULAR)).with_color(pal.ink_muted))
+    vox.ui_theme.float_card(mut v, pal, key, pal.surface, pal.bevel, pal.line, ui.Insets.xy(14.0, 10.0), 3.0, 2.0) { mut v =>
+        let l_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(11.5, ui.FACE_MEDIUM)).with_color(pal.ink_muted))
+        let v_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_tabular(20.0, ui.FACE_SEMIBOLD)).with_color(pal.ink))
+        let s_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(11.0, ui.FACE_REGULAR)).with_color(pal.ink_muted))
         v.text("l", label, l_st)
         v.text("v", value, v_st)
         v.text("s", sub, s_st)
@@ -1051,7 +1050,7 @@ priv fn draw_benefit_row(
         let ic_wrap = v.style(ui.Style { bg: .Some(badge_bg), radius: 12.0, corners: .Squircle })
         v.row("iclip", ui.Box { w: .Hug, h: .Hug, style: lip_st }) { mut v =>
             v.row("icw", ui.Box { w: .Fixed { pt: 36.0 }, h: .Fixed { pt: 36.0 }, align: .Center, justify: .Center, style: ic_wrap }) { mut v =>
-                vox.ui_icons.draw_icon_w(mut v, "ic", icon, 17.0, icon_col, 1.9)
+                vox.ui_icons.draw_icon_w(mut v, "ic", icon, 15.5, icon_col, 1.35)
             }
         }
         v.col("txt", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
@@ -1117,7 +1116,7 @@ priv fn draw_ws_analytics(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mut
                 let ic_wrap = v.style(ui.Style { bg: .Some(pal.jade_soft), radius: 16.0, corners: .Squircle })
                 v.row("eiclip", ui.Box { w: .Hug, h: .Hug, style: ic_lip }) { mut v =>
                     v.row("eicw", ui.Box { w: .Fixed { pt: 52.0 }, h: .Fixed { pt: 52.0 }, align: .Center, justify: .Center, style: ic_wrap }) { mut v =>
-                        vox.ui_icons.draw_icon_w(mut v, "eic", .BarChart, 24.0, pal.jade, 1.9)
+                        vox.ui_icons.draw_icon_w(mut v, "eic", .BarChart, 22.0, pal.jade, 1.4)
                     }
                 }
                 let t1 = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(16.0, ui.FACE_SEMIBOLD)).with_color(pal.ink))
@@ -1151,30 +1150,30 @@ priv fn draw_ws_analytics(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mut
     let avg_proc_str = "${avg_proc_t / 10i64}.${avg_proc_t % 10i64}s"
     let local_audio_str = vox.ui_theme.format_duration_human(s.speaking_secs + s.file_audio_secs)
 
-    // Asymmetric Hero Bento: 3D Mint Time Saved showcase + 2x2 3D white stat tiles
-    v.grid("ana_hero_bento", ui.Box { h: .Hug, gap: 16.0 }, [
+    // Compact Asymmetric Hero Bento: 3D Mint Time Saved + 2x2 3D white stat tiles
+    v.grid("ana_hero_bento", ui.Box { h: .Hug, gap: 14.0 }, [
         ui.GridTrack.Fr { n: 1.0 },
-        ui.GridTrack.Fr { n: 1.2 },
+        ui.GridTrack.Fr { n: 1.25 },
     ]) { mut v =>
         vox.ui_theme.float_card(
             mut v, pal, "hero_saved",
             pal.jade_soft, pal.jade_lip, pal.jade_line,
-            ui.Insets.all(24.0), 5.0, 14.0,
+            ui.Insets.all(18.0), 4.0, 10.0,
         ) { mut v =>
             v.row("htop", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
-                vox.ui_icons.draw_icon_w(mut v, "zic", .Zap, 18.0, pal.jade, 2.0)
-                let lbl_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(13.0, ui.FACE_SEMIBOLD)).with_color(pal.jade))
+                vox.ui_icons.draw_icon_w(mut v, "zic", .Zap, 15.0, pal.jade, 1.45)
+                let lbl_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(12.5, ui.FACE_SEMIBOLD)).with_color(pal.jade))
                 v.text("hl", "Time saved", lbl_st)
                 v.spacer("sp", .Fill, .Hug)
                 vox.ui_theme.badge_pill(mut v, pal, "pct", "$pct_saved% faster", .Jade)
             }
-            let big_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_tabular(42.0, ui.FACE_SEMIBOLD)).with_color(pal.ink))
-            let sub_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(13.0, ui.FACE_REGULAR)).with_color(pal.ink_sec))
+            let big_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_tabular(36.0, ui.FACE_SEMIBOLD)).with_color(pal.ink))
+            let sub_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(12.0, ui.FACE_REGULAR)).with_color(pal.ink_sec))
             v.text("hv", saved_str, big_st)
-            v.text("hs", "vs $typing_str of manual typing at $wpm WPM", sub_st)
+            v.text("hs", "vs $typing_str typing at $wpm WPM", sub_st)
         }
 
-        v.grid("ana_stat_quad", ui.Box { h: .Hug, gap: 12.0 }, [
+        v.grid("ana_stat_quad", ui.Box { h: .Hug, gap: 10.0 }, [
             ui.GridTrack.Fr { n: 1.0 },
             ui.GridTrack.Fr { n: 1.0 },
         ]) { mut v =>
@@ -1185,15 +1184,15 @@ priv fn draw_ws_analytics(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mut
         }
     }
 
-    // Wide 7-Day 3D Capsule Chart + Side Benefits Bento
-    v.grid("ana_mid_bento", ui.Box { h: .Hug, gap: 16.0 }, [
-        ui.GridTrack.Fr { n: 1.35 },
+    // Compact 7-Day 3D Capsule Chart + Benefits Bento
+    v.grid("ana_mid_bento", ui.Box { h: .Hug, gap: 14.0 }, [
+        ui.GridTrack.Fr { n: 1.25 },
         ui.GridTrack.Fr { n: 1.0 },
     ]) { mut v =>
         vox.ui_theme.panel(
             mut v, pal, "ana_days",
             "Last 7 days",
-            "Words delivered per rolling 24-hour window (coral marks today)",
+            "Words per rolling 24-hour window (coral is today)",
         ) { mut v =>
             let vals: [u64; 7] = [0u64, 0u64, 0u64, 0u64, 0u64, 0u64, 0u64]
             let lbls: [str; 7] = ["6d", "5d", "4d", "3d", "2d", "1d", "Today"]
@@ -1201,55 +1200,49 @@ priv fn draw_ws_analytics(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mut
             for i in 0..lim_d {
                 vals[i] = s.daily[i].words
             }
-            vox.ui_theme.draw_vbar_chart(mut v, pal, "day_chart", vals, lbls, 540.0, 152.0)
+            vox.ui_theme.draw_vbar_chart(mut v, pal, "day_chart", vals, lbls, 460.0, 108.0)
         }
 
         vox.ui_theme.panel(
             mut v, pal, "ana_benefits",
             "Why Vox pays off",
-            "Real gains from local voice dictation",
+            "Local voice gains",
         ) { mut v =>
             draw_benefit_row(
                 mut v, pal, "ben_keys", .Keyboard, pal.accent, pal.accent_soft, ui.Color.srgb(232u8, 174u8, 166u8, 1.0),
                 "${vox.ui_theme.format_u64_commas(s.chars)} keystrokes avoided",
-                "About $pages_str pages delivered to your cursor",
+                "About $pages_str pages delivered",
             )
             vox.ui_theme.hairline(mut v, pal, "bd1")
             draw_benefit_row(
                 mut v, pal, "ben_priv", .Shield, pal.jade, pal.jade_soft, pal.jade_lip,
                 "Private and offline audio",
-                "$local_audio_str across ${s.sessions} clips stayed on this PC",
+                "$local_audio_str across ${s.sessions} clips on this PC",
             )
             vox.ui_theme.hairline(mut v, pal, "bd2")
             draw_benefit_row(
                 mut v, pal, "ben_ai", .Sparkle, pal.amber, pal.amber_soft, pal.amber_lip,
-                "Fast finalization and cleanup",
-                "Avg $avg_proc_str per clip, ${s.ai_sessions} AI-polished, ${s.file_sessions} files",
+                "Fast cleanup and polish",
+                "Avg $avg_proc_str, ${s.ai_sessions} AI-polished, ${s.file_sessions} files",
             )
         }
     }
 
-    // Bottom: Top Languages
+    // Compact single-row Languages bar
     if !s.top_langs.is_empty() {
-        vox.ui_theme.panel(
-            mut v, pal, "ana_langs",
-            "Top languages",
-            "Share of words delivered across installed packs",
-        ) { mut v =>
-            let max_lw: u64 = 1u64
-            for lg in s.top_langs {
-                if lg.words > max_lw { max_lw = lg.words }
-            }
-            for i in 0..s.top_langs.len() {
-                let lg = s.top_langs[i]
-                let ratio = lg.words.to_f32() / max_lw.to_f32()
-                let share = if s.words > 0u64 { (lg.words * 100u64) / s.words } else { 0u64 }
-                v.row("lg_$i", ui.Box { w: .Fill, align: .Center, gap: 14.0 }) { mut v =>
-                    vox.ui_theme.badge_pill(mut v, pal, "lcode", lg.language, .Neutral)
-                    vox.ui_theme.progress_track(mut v, pal, "lbar_$i", ratio, if i == 0u64 { pal.accent_solid } else { pal.jade }, 360.0, 8.0)
-                    v.spacer("sp", .Fill, .Hug)
-                    let m_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_tabular(12.0, ui.FACE_MEDIUM)).with_color(pal.ink_sec))
-                    v.text("lm", "${vox.ui_theme.format_u64_commas(lg.words)} words ($share%)", m_st)
+        vox.ui_theme.float_card(mut v, pal, "ana_langs", pal.surface, pal.bevel, pal.line, ui.Insets.xy(16.0, 10.0), 3.0, 0.0) { mut v =>
+            v.row("lg_strip", ui.Box { w: .Fill, align: .Center, gap: 14.0 }) { mut v =>
+                let hd_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(12.5, ui.FACE_SEMIBOLD)).with_color(pal.ink))
+                v.text("hd", "Languages", hd_st)
+                let show_l = if s.top_langs.len() > 4u64 { 4u64 } else { s.top_langs.len() }
+                for i in 0..show_l {
+                    let lg = s.top_langs[i]
+                    let share = if s.words > 0u64 { (lg.words * 100u64) / s.words } else { 0u64 }
+                    v.row("li_$i", ui.Box { w: .Hug, align: .Center, gap: 6.0 }) { mut v =>
+                        vox.ui_theme.badge_pill(mut v, pal, "lc", lg.language, if i == 0u64 { .Accent } else { .Neutral })
+                        let m_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_tabular(11.5, ui.FACE_MEDIUM)).with_color(pal.ink_sec))
+                        v.text("lm", "${vox.ui_theme.format_u64_commas(lg.words)} ($share%)", m_st)
+                    }
                 }
             }
         }
@@ -1272,7 +1265,7 @@ priv fn draw_ws_models(st: vox.engine.AppState, pal: vox.ui_theme.VoxPal, mut v:
         let (ratio, prog_txt) = dl_progress_info(st)
         vox.ui_theme.float_card(mut v, pal, "models_dl_banner", pal.amber_soft, pal.amber_lip, pal.amber_line, ui.Insets.all(16.0), 4.0, 10.0) { mut v =>
             v.row("top", ui.Box { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
-                vox.ui_icons.draw_icon_w(mut v, "ic", .Download, 16.0, pal.amber, 1.9)
+                vox.ui_icons.draw_icon_w(mut v, "ic", .Download, 15.0, pal.amber, 1.4)
                 let lbl = if st.active_dl_label.is_empty() { "Starting download" } else { "Downloading ${st.active_dl_label}" }
                 let t1 = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(13.5, ui.FACE_SEMIBOLD)).with_color(pal.ink))
                 let t2 = v.style(ui.Style.plain().with_font(vox.ui_theme.font_tabular(12.0, ui.FACE_TABULAR_MONO)).with_color(pal.ink_sec))
@@ -1563,188 +1556,155 @@ priv fn draw_ws_vocabulary(st: vox.engine.AppState, theme: ui.tokens.Theme, pal:
 // ============================================================================
 
 priv fn draw_ws_ai_cleanup(st: vox.engine.AppState, theme: ui.tokens.Theme, pal: vox.ui_theme.VoxPal, mut v: ui.View<Msg>) {
-    vox.ui_theme.panel(mut v, pal, "ai_master", "", "") { mut v =>
-        vox.ui_theme.toggle_row(
-            mut v,
-            pal,
-            theme,
-            "sw_pp_auto",
-            "Polish every dictation automatically",
-            "When off, run AI polish on demand with the With AI button or inside History",
-            st.settings.post_process_enabled,
-            .TogglePostProcess,
-        )
-    }
+    v.grid("ai_bento", ui.Box { h: .Hug, gap: 14.0 }, [
+        ui.GridTrack.Fr { n: 1.0 },
+        ui.GridTrack.Fr { n: 1.05 },
+    ]) { mut v =>
+        v.col("ai_left", ui.Box { w: .Fill, h: .Hug, gap: 12.0 }) { mut v =>
+            vox.ui_theme.panel(mut v, pal, "ai_master", "", "") { mut v =>
+                vox.ui_theme.toggle_row(
+                    mut v, pal, theme, "sw_pp_auto",
+                    "Polish every dictation automatically",
+                    "Or run on demand with With AI or inside History",
+                    st.settings.post_process_enabled,
+                    .TogglePostProcess,
+                )
+            }
 
-    vox.ui_theme.panel(
-        mut v,
-        pal,
-        "ai_provider_panel",
-        "Provider and model",
-        "Run Ollama or LM Studio offline, or connect a cloud endpoint",
-    ) { mut v =>
-        v.grid("prov_grid", ui.Box { h: .Hug, gap: 10.0 }, [
-            ui.GridTrack.Fr { n: 1.0 },
-            ui.GridTrack.Fr { n: 1.0 },
-            ui.GridTrack.Fr { n: 1.0 },
-            ui.GridTrack.Fr { n: 1.0 },
-        ]) { mut v =>
-            for p in vox.types.default_providers() {
-                let sel = st.settings.post_process_provider_id == p.id
-                let nm = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(13.0, if sel { ui.FACE_SEMIBOLD } else { ui.FACE_MEDIUM })).with_color(if sel { pal.accent } else { pal.ink }))
-                vox.ui_theme.float_tile(
-                    mut v, pal, "pv_${p.id}",
-                    if sel { pal.accent_soft } else { pal.well },
-                    if sel { pal.accent_soft_hi } else { pal.surface_hi },
-                    if sel { ui.Color.srgb(232u8, 174u8, 166u8, 1.0) } else { pal.bevel },
-                    if sel { pal.accent_line } else { pal.line },
-                    .SelectProvider { id: p.id.clone() },
-                ) { mut v =>
-                    v.row("r", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
-                        if sel {
-                            vox.ui_icons.draw_icon_w(mut v, "ck", .Check, 13.0, pal.accent, 2.2)
+            vox.ui_theme.panel(
+                mut v, pal, "ai_provider_panel",
+                "Provider and model",
+                "Local Ollama / LM Studio or cloud API",
+            ) { mut v =>
+                v.grid("prov_grid", ui.Box { h: .Hug, gap: 8.0 }, [
+                    ui.GridTrack.Fr { n: 1.0 },
+                    ui.GridTrack.Fr { n: 1.0 },
+                ]) { mut v =>
+                    for p in vox.types.default_providers() {
+                        let sel = st.settings.post_process_provider_id == p.id
+                        let nm = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(12.0, if sel { ui.FACE_SEMIBOLD } else { ui.FACE_MEDIUM })).with_color(if sel { pal.accent } else { pal.ink }))
+                        vox.ui_theme.float_tile(
+                            mut v, pal, "pv_${p.id}",
+                            if sel { pal.accent_soft } else { pal.well },
+                            if sel { pal.accent_soft_hi } else { pal.surface_hi },
+                            if sel { ui.Color.srgb(232u8, 174u8, 166u8, 1.0) } else { pal.bevel },
+                            if sel { pal.accent_line } else { pal.line },
+                            .SelectProvider { id: p.id.clone() },
+                        ) { mut v =>
+                            v.row("r", ui.Box { align: .Center, gap: 6.0 }) { mut v =>
+                                if sel {
+                                    vox.ui_icons.draw_icon_w(mut v, "ck", .Check, 12.0, pal.accent, 1.55)
+                                }
+                                v.text("l", p.label, nm)
+                            }
                         }
-                        v.text("l", p.label, nm)
+                    }
+                }
+
+                let cur_key = st.settings.post_process_api_keys.lookup(st.settings.post_process_provider_id) ?? ""
+                let cur_model = st.settings.post_process_models.lookup(st.settings.post_process_provider_id) ?? ""
+
+                vox.ui_theme.input_field(
+                    mut v, pal, "ai_key", "API key (optional for local)",
+                    vox.engine.field_view(st, "ai_key", cur_key), .Fill,
+                    { move change => .UpdateApiKey { change } },
+                )
+                v.row("mod_row", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                    vox.ui_theme.input_field(
+                        mut v, pal, "ai_mod", "Model ID",
+                        vox.engine.field_view(st, "ai_mod", cur_model), .Fill,
+                        { move change => .UpdateModelName { change } },
+                    )
+                    vox.ui_theme.btn(mut v, pal, "ai_fetch", .Some(.Refresh), "Fetch", .Surface, .Md, .FetchLlmModels)
+                }
+
+                if !st.llm_models.is_empty() {
+                    let cap = if st.llm_models.len() > 6u64 { 6u64 } else { st.llm_models.len() }
+                    let per_row = 3u64
+                    let r: u64 = 0u64
+                    while r * per_row < cap {
+                        let s0 = r * per_row
+                        let s1 = if s0 + per_row < cap { s0 + per_row } else { cap }
+                        v.row("lmr_$r", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+                            for i in s0..s1 {
+                                let m = st.llm_models[i].clone()
+                                vox.ui_theme.chip(mut v, pal, "lm_$i", st.llm_models[i], cur_model == m, false, .SelectLlmModel { model: m })
+                            }
+                        }
+                        r += 1u64
                     }
                 }
             }
         }
 
-        let cur_key = st.settings.post_process_api_keys.lookup(st.settings.post_process_provider_id) ?? ""
-        let cur_model = st.settings.post_process_models.lookup(st.settings.post_process_provider_id) ?? ""
-
-        v.row("creds_row", ui.Box { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
-            vox.ui_theme.input_field(
-                mut v,
-                pal,
-                "ai_key",
-                "API key (optional for local)",
-                vox.engine.field_view(st, "ai_key", cur_key),
-                .Fill,
-                { move change => .UpdateApiKey { change } },
-            )
-            vox.ui_theme.input_field(
-                mut v,
-                pal,
-                "ai_mod",
-                "Model ID",
-                vox.engine.field_view(st, "ai_mod", cur_model),
-                .Fill,
-                { move change => .UpdateModelName { change } },
-            )
-            vox.ui_theme.btn(mut v, pal, "ai_fetch", .Some(.Refresh), "Fetch models", .Surface, .Md, .FetchLlmModels)
-        }
-
-        if !st.llm_models.is_empty() {
-            let cap = if st.llm_models.len() > 12u64 { 12u64 } else { st.llm_models.len() }
-            let per_row = 4u64
+        vox.ui_theme.panel(
+            mut v, pal, "ai_prompt_panel",
+            "Prompt style and playground",
+            "Use $${output} as the transcript placeholder",
+        ) { mut v =>
+            let prompts = st.settings.post_process_prompts
+            let per_row = 3u64
             let r: u64 = 0u64
-            while r * per_row < cap {
+            while r * per_row < prompts.len() {
                 let s0 = r * per_row
-                let s1 = if s0 + per_row < cap { s0 + per_row } else { cap }
-                v.row("lmr_$r", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+                let s1 = if s0 + per_row < prompts.len() { s0 + per_row } else { prompts.len() }
+                v.row("pr_row_$r", ui.Box { gap: 6.0, align: .Center }) { mut v =>
                     for i in s0..s1 {
-                        let m = st.llm_models[i].clone()
-                        vox.ui_theme.chip(mut v, pal, "lm_$i", st.llm_models[i], cur_model == m, false, .SelectLlmModel { model: m })
+                        let pr = prompts[i]
+                        vox.ui_theme.chip(
+                            mut v, pal, "pr_${pr.id}", pr.name,
+                            st.settings.post_process_prompt_id == pr.id, false,
+                            .SelectPrompt { id: pr.id.clone() },
+                        )
                     }
                 }
                 r += 1u64
             }
-        }
-    }
 
-    vox.ui_theme.panel(
-        mut v,
-        pal,
-        "ai_prompt_panel",
-        "Prompt style and playground",
-        "Use $${output} as the raw transcript placeholder and preview side by side",
-    ) { mut v =>
-        let prompts = st.settings.post_process_prompts
-        let per_row = 4u64
-        let r: u64 = 0u64
-        while r * per_row < prompts.len() {
-            let s0 = r * per_row
-            let s1 = if s0 + per_row < prompts.len() { s0 + per_row } else { prompts.len() }
-            v.row("pr_row_$r", ui.Box { gap: 8.0, align: .Center }) { mut v =>
-                for i in s0..s1 {
-                    let pr = prompts[i]
-                    vox.ui_theme.chip(
-                        mut v,
-                        pal,
-                        "pr_${pr.id}",
-                        pr.name,
-                        st.settings.post_process_prompt_id == pr.id,
-                        false,
-                        .SelectPrompt { id: pr.id.clone() },
-                    )
-                }
+            let cur_body = ""
+            for pr in st.settings.post_process_prompts {
+                if pr.id == st.settings.post_process_prompt_id { cur_body = pr.body.clone() }
             }
-            r += 1u64
-        }
-
-        let cur_body = ""
-        for pr in st.settings.post_process_prompts {
-            if pr.id == st.settings.post_process_prompt_id { cur_body = pr.body.clone() }
-        }
-        vox.ui_theme.input_field(
-            mut v,
-            pal,
-            "pr_body",
-            "Prompt instructions",
-            vox.engine.field_view(st, "pr_body", cur_body),
-            .Fill,
-            { move change => .UpdatePromptBody { change } },
-        )
-
-        v.row("pr_new_row", ui.Box { gap: 8.0, align: .Center }) { mut v =>
             vox.ui_theme.input_field(
-                mut v,
-                pal,
-                "pr_new",
-                "New preset name",
-                vox.engine.field_view(st, "pr_new", st.new_prompt_draft),
-                .Fill,
-                { move change => .UpdateNewPrompt { change } },
+                mut v, pal, "pr_body", "Prompt instructions",
+                vox.engine.field_view(st, "pr_body", cur_body), .Fill,
+                { move change => .UpdatePromptBody { change } },
             )
-            vox.ui_theme.btn(mut v, pal, "pr_add", .Some(.Plus), "Add preset", .Surface, .Md, .AddPrompt)
-        }
 
-        vox.ui_theme.hairline(mut v, pal, "bench_sep")
-
-        v.grid("bench_grid", ui.Box { h: .Hug, gap: 16.0 }, [
-            ui.GridTrack.Fr { n: 1.0 },
-            ui.GridTrack.Fr { n: 1.0 },
-        ]) { mut v =>
-            v.col("bench_in", ui.Box { gap: 8.0 }) { mut v =>
-                let l_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(12.0, ui.FACE_SEMIBOLD)).with_color(pal.ink_sec))
-                v.text("l", "Sample raw speech", l_st)
+            v.row("pr_new_row", ui.Box { gap: 8.0, align: .Center }) { mut v =>
                 vox.ui_theme.input_field(
-                    mut v,
-                    pal,
-                    "tsamp",
-                    "Sample speech",
-                    vox.engine.field_view(st, "tsamp", st.llm_test_sample),
-                    .Fill,
+                    mut v, pal, "pr_new", "New preset name",
+                    vox.engine.field_view(st, "pr_new", st.new_prompt_draft), .Fill,
+                    { move change => .UpdateNewPrompt { change } },
+                )
+                vox.ui_theme.btn(mut v, pal, "pr_add", .Some(.Plus), "Add", .Surface, .Md, .AddPrompt)
+            }
+
+            vox.ui_theme.hairline(mut v, pal, "bench_sep")
+
+            let l_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(12.0, ui.FACE_SEMIBOLD)).with_color(pal.ink_sec))
+            v.text("sl", "Test sample", l_st)
+            v.row("ts_row", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                vox.ui_theme.input_field(
+                    mut v, pal, "tsamp", "Sample speech",
+                    vox.engine.field_view(st, "tsamp", st.llm_test_sample), .Fill,
                     { move change => .UpdateTestSample { change } },
                 )
-                vox.ui_theme.btn(mut v, pal, "trun", .Some(.Sparkle), "Test polish", .Primary, .Md, .RunTestCleanup)
+                vox.ui_theme.btn(mut v, pal, "trun", .Some(.Sparkle), "Test", .Primary, .Md, .RunTestCleanup)
             }
 
             let out_well = v.style(ui.Style {
                 bg: .Some(pal.well),
                 border_w: 1.0,
                 border: .Some(pal.line_strong),
-                radius: 14.0,
+                radius: 12.0,
                 corners: .Squircle,
-                pad: ui.Insets.all(14.0),
+                pad: ui.Insets.all(12.0),
             })
-            v.col("bench_out", ui.Box { min_h: 96.0, gap: 6.0, style: out_well }) { mut v =>
-                let l_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(12.0, ui.FACE_SEMIBOLD)).with_color(pal.ink_sec))
-                v.text("l", "Polished result", l_st)
+            v.col("bench_out", ui.Box { min_h: 64.0, gap: 4.0, style: out_well }) { mut v =>
                 let has_out = !st.llm_test_output.is_empty()
-                let o_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(13.0, ui.FACE_REGULAR)).with_color(if has_out { pal.ink } else { pal.ink_muted }))
-                v.text("o", if has_out { st.llm_test_output.clone() } else { "Run Test polish to preview output" }, o_st)
+                let o_st = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(12.5, ui.FACE_REGULAR)).with_color(if has_out { pal.ink } else { pal.ink_muted }))
+                v.text("o", if has_out { st.llm_test_output.clone() } else { "Run Test to preview polished output" }, o_st)
             }
         }
     }
@@ -1892,41 +1852,57 @@ priv fn draw_sys_shortcuts(st: vox.engine.AppState, theme: ui.tokens.Theme, pal:
             }
 
             vox.ui_theme.hairline(mut v, pal, "pm_div")
-            vox.ui_theme.toggle_row(mut v, pal, theme, "sw_keep_clip", "Keep transcript on clipboard", "When off, restores your previous clipboard after pasting", st.settings.keep_clipboard, .ToggleKeepClipboard)
-            vox.ui_theme.toggle_row(mut v, pal, theme, "sw_space", "Append trailing space", "Joins back-to-back dictations cleanly", st.settings.append_trailing_space, .ToggleTrailingSpace)
-            vox.ui_theme.toggle_row(mut v, pal, theme, "sw_submit", "Press Enter after paste", "Automatically sends chat or terminal commands", st.settings.auto_submit, .ToggleAutoSubmit)
-            vox.ui_theme.toggle_row(mut v, pal, theme, "sw_rel", "Reliable paste delay", "Gives slower web and Electron apps extra time", st.settings.reliable_paste, .ToggleReliablePaste)
+            v.grid("pm_tog_grid", ui.Box { h: .Hug, gap: 8.0 }, [
+                ui.GridTrack.Fr { n: 1.0 },
+                ui.GridTrack.Fr { n: 1.0 },
+            ]) { mut v =>
+                vox.ui_theme.toggle_row(mut v, pal, theme, "sw_keep_clip", "Keep on clipboard", "Else restores previous clipboard", st.settings.keep_clipboard, .ToggleKeepClipboard)
+                vox.ui_theme.toggle_row(mut v, pal, theme, "sw_space", "Trailing space", "Joins back-to-back dictations", st.settings.append_trailing_space, .ToggleTrailingSpace)
+                vox.ui_theme.toggle_row(mut v, pal, theme, "sw_submit", "Press Enter", "Auto-submits after paste", st.settings.auto_submit, .ToggleAutoSubmit)
+                vox.ui_theme.toggle_row(mut v, pal, theme, "sw_rel", "Reliable delay", "For slower web apps", st.settings.reliable_paste, .ToggleReliablePaste)
+            }
         }
     }
 }
 
 priv fn draw_sys_audio_hud(st: vox.engine.AppState, theme: ui.tokens.Theme, pal: vox.ui_theme.VoxPal, mut v: ui.View<Msg>) {
-    vox.ui_theme.panel(
-        mut v,
-        pal,
-        "hud_panel",
-        "Floating notch HUD",
-        "Compact non-activating capsule shown while you dictate",
-    ) { mut v =>
-        let ov_ix: u64 = match st.settings.overlay_style { .LiveCaption => 0u64, .Compact => 1u64, .Hidden => 2u64 }
-        let pos_ix: u64 = match st.settings.overlay_pos { .Bottom => 0u64, .Top => 1u64 }
-        v.row("hud_cfg", ui.Box { align: .Center, gap: 12.0 }) { mut v =>
-            vox.ui_theme.pill_tabs(mut v, pal, "ov_pills", ["Live caption", "Compact", "Hidden"], ov_ix, { ix => .SetOverlayStyle { ix } })
-            vox.ui_theme.pill_tabs(mut v, pal, "pos_pills", ["Bottom", "Top"], pos_ix, { ix => .SetOverlayPos { ix } })
-        }
-    }
+    v.grid("aud_bento", ui.Box { h: .Hug, gap: 14.0 }, [
+        ui.GridTrack.Fr { n: 1.0 },
+        ui.GridTrack.Fr { n: 1.0 },
+    ]) { mut v =>
+        v.col("aud_left", ui.Box { w: .Fill, h: .Hug, gap: 14.0 }) { mut v =>
+            vox.ui_theme.panel(
+                mut v, pal, "hud_panel",
+                "Floating notch HUD",
+                "Non-activating capsule shown while dictating",
+            ) { mut v =>
+                let ov_ix: u64 = match st.settings.overlay_style { .LiveCaption => 0u64, .Compact => 1u64, .Hidden => 2u64 }
+                let pos_ix: u64 = match st.settings.overlay_pos { .Bottom => 0u64, .Top => 1u64 }
+                vox.ui_theme.pill_tabs(mut v, pal, "ov_pills", ["Live caption", "Compact", "Hidden"], ov_ix, { ix => .SetOverlayStyle { ix } })
+                vox.ui_theme.pill_tabs(mut v, pal, "pos_pills", ["Bottom", "Top"], pos_ix, { ix => .SetOverlayPos { ix } })
+            }
 
-    vox.ui_theme.panel(
-        mut v,
-        pal,
-        "mic_panel",
-        "Microphone and chimes",
-        "Choose your input device, stereo fold-down, and feedback sounds",
-    ) { mut v =>
-        v.grid("mic_grid", ui.Box { h: .Hug, gap: 10.0 }, [
-            ui.GridTrack.Fr { n: 1.0 },
-            ui.GridTrack.Fr { n: 1.0 },
-        ]) { mut v =>
+            vox.ui_theme.panel(
+                mut v, pal, "chimes_panel",
+                "Feedback chimes and behavior",
+                "Audio cues and speaker handling",
+            ) { mut v =>
+                vox.ui_theme.toggle_row(mut v, pal, theme, "sw_aon", "Keep microphone warm", "Removes driver startup lag", st.settings.always_on_mic, .ToggleAlwaysOnMic)
+                vox.ui_theme.toggle_row(mut v, pal, theme, "sw_mute", "Mute speakers while dictating", "Temporary WASAPI mute", st.settings.mute_while_recording, .ToggleMuteWhileRec)
+                vox.ui_theme.toggle_row(mut v, pal, theme, "sw_fb", "Start and stop chimes", "Subtle cue on start and end", st.settings.audio_feedback, .ToggleAudioFeedback)
+                let st_ix: u64 = match st.settings.sound_theme { .Marimba => 0u64, .Pop => 1u64, .Custom => 2u64 }
+                v.row("snd_row", ui.Box { align: .Center, gap: 10.0 }) { mut v =>
+                    vox.ui_theme.pill_tabs(mut v, pal, "snd_pills", ["Marimba", "Pop", "Custom"], st_ix, { ix => .SetSoundTheme { ix } })
+                    vox.ui_theme.btn(mut v, pal, "snd_test", .Some(.Volume), "Preview", .Surface, .Sm, .TestChime)
+                }
+            }
+        }
+
+        vox.ui_theme.panel(
+            mut v, pal, "mic_panel",
+            "Microphone",
+            "Select capture device and stereo channel",
+        ) { mut v =>
             let def_sel = st.settings.input_device_index < 0i32
             let def_ts = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(12.5, if def_sel { ui.FACE_SEMIBOLD } else { ui.FACE_MEDIUM })).with_color(if def_sel { pal.jade } else { pal.ink }))
             vox.ui_theme.float_tile(
@@ -1938,12 +1914,13 @@ priv fn draw_sys_audio_hud(st: vox.engine.AppState, theme: ui.tokens.Theme, pal:
                 .SelectMic { idx: -1i32 },
             ) { mut v =>
                 v.row("r", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
-                    vox.ui_icons.draw_icon_w(mut v, "ic", .Mic, 15.0, if def_sel { pal.jade } else { pal.ink_muted }, 1.8)
+                    vox.ui_icons.draw_icon_w(mut v, "ic", .Mic, 14.0, if def_sel { pal.jade } else { pal.ink_muted }, 1.35)
                     v.text("t", "System default microphone", def_ts)
                 }
             }
 
-            for i in 0..st.input_devices.len() {
+            let show_m = if st.input_devices.len() > 4u64 { 4u64 } else { st.input_devices.len() }
+            for i in 0..show_m {
                 let idx_i = i.to_i32()
                 let sel = st.settings.input_device_index == idx_i
                 let ts = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(12.5, if sel { ui.FACE_SEMIBOLD } else { ui.FACE_MEDIUM })).with_color(if sel { pal.jade } else { pal.ink }))
@@ -1956,32 +1933,22 @@ priv fn draw_sys_audio_hud(st: vox.engine.AppState, theme: ui.tokens.Theme, pal:
                     .SelectMic { idx: idx_i },
                 ) { mut v =>
                     v.row("r", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
-                        vox.ui_icons.draw_icon_w(mut v, "ic", .Mic, 15.0, if sel { pal.jade } else { pal.ink_muted }, 1.8)
+                        vox.ui_icons.draw_icon_w(mut v, "ic", .Mic, 14.0, if sel { pal.jade } else { pal.ink_muted }, 1.35)
                         v.text("t", st.input_devices[i], ts)
                     }
                 }
             }
-        }
 
-        let ch_ix: u64 = if st.settings.channel_mode < 0i32 { 0u64 } else if st.settings.channel_mode == 0i32 { 1u64 } else { 2u64 }
-        v.row("ch_row", ui.Box { align: .Center, gap: 12.0 }) { mut v =>
-            let ls = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(12.5, ui.FACE_MEDIUM)).with_color(pal.ink_sec))
-            v.text("l", "Stereo channel", ls)
-            vox.ui_theme.pill_tabs(mut v, pal, "ch_pills", ["Stereo mix", "Left", "Right"], ch_ix, { ix =>
-                let ch = if ix == 0u64 { -1i32 } else if ix == 1u64 { 0i32 } else { 1i32 }
-                .SetChannelMode { ch }
-            })
-        }
-
-        vox.ui_theme.hairline(mut v, pal, "aud_div")
-        vox.ui_theme.toggle_row(mut v, pal, theme, "sw_aon", "Keep microphone warm", "Removes driver startup lag on the first word", st.settings.always_on_mic, .ToggleAlwaysOnMic)
-        vox.ui_theme.toggle_row(mut v, pal, theme, "sw_mute", "Mute speakers while dictating", "Temporarily mutes playback via WASAPI", st.settings.mute_while_recording, .ToggleMuteWhileRec)
-        vox.ui_theme.toggle_row(mut v, pal, theme, "sw_fb", "Start and stop chimes", "Subtle audio cue when recording starts and ends", st.settings.audio_feedback, .ToggleAudioFeedback)
-
-        let st_ix: u64 = match st.settings.sound_theme { .Marimba => 0u64, .Pop => 1u64, .Custom => 2u64 }
-        v.row("snd_row", ui.Box { align: .Center, gap: 10.0 }) { mut v =>
-            vox.ui_theme.pill_tabs(mut v, pal, "snd_pills", ["Marimba", "Pop", "Custom WAV"], st_ix, { ix => .SetSoundTheme { ix } })
-            vox.ui_theme.btn(mut v, pal, "snd_test", .Some(.Volume), "Preview", .Surface, .Sm, .TestChime)
+            vox.ui_theme.hairline(mut v, pal, "ch_div")
+            let ch_ix: u64 = if st.settings.channel_mode < 0i32 { 0u64 } else if st.settings.channel_mode == 0i32 { 1u64 } else { 2u64 }
+            v.row("ch_row", ui.Box { align: .Center, gap: 10.0 }) { mut v =>
+                let ls = v.style(ui.Style.plain().with_font(vox.ui_theme.font_sans(12.5, ui.FACE_MEDIUM)).with_color(pal.ink_sec))
+                v.text("l", "Channel", ls)
+                vox.ui_theme.pill_tabs(mut v, pal, "ch_pills", ["Stereo mix", "Left", "Right"], ch_ix, { ix =>
+                    let ch = if ix == 0u64 { -1i32 } else if ix == 1u64 { 0i32 } else { 1i32 }
+                    .SetChannelMode { ch }
+                })
+            }
         }
     }
 }
@@ -2098,77 +2065,75 @@ priv fn draw_sys_storage_logs(st: vox.engine.AppState, theme: ui.tokens.Theme, p
     let od_path = st.paths.data_dir.clone()
     let om_path = st.paths.models_dir.clone()
 
-    vox.ui_theme.panel(
-        mut v,
-        pal,
-        "paths_panel",
-        "Local folders",
-        "All models, transcripts, and audio clips live privately on this PC",
-    ) { mut v =>
-        let path_box = v.style(ui.Style {
-            bg: .Some(pal.well),
-            border_w: 1.0,
-            border: .Some(pal.line_strong),
-            radius: 14.0,
-            corners: .Squircle,
-            pad: ui.Insets.xy(14.0, 12.0),
-        })
-        let mono_st = v.style(ui.Style.plain().with_font(ui.Font.sized(12.0, ui.FACE_MONO)).with_color(pal.ink_sec))
-        v.col("p_readout", ui.Box { w: .Fill, gap: 6.0, style: path_box }) { mut v =>
-            v.text("d1", "Data    ${st.paths.data_dir}", mono_st)
-            v.text("d2", "Models  ${st.paths.models_dir}", mono_st)
-        }
+    v.grid("store_bento", ui.Box { h: .Hug, gap: 14.0 }, [
+        ui.GridTrack.Fr { n: 0.9 },
+        ui.GridTrack.Fr { n: 1.1 },
+    ]) { mut v =>
+        vox.ui_theme.panel(
+            mut v, pal, "paths_panel",
+            "Local folders",
+            "Stored privately on this PC",
+        ) { mut v =>
+            let path_box = v.style(ui.Style {
+                bg: .Some(pal.well),
+                border_w: 1.0,
+                border: .Some(pal.line_strong),
+                radius: 12.0,
+                corners: .Squircle,
+                pad: ui.Insets.all(12.0),
+            })
+            let mono_st = v.style(ui.Style.plain().with_font(ui.Font.sized(11.5, ui.FACE_MONO)).with_color(pal.ink_sec))
+            v.col("p_readout", ui.Box { w: .Fill, gap: 6.0, style: path_box }) { mut v =>
+                v.text("d1", "Data    ${st.paths.data_dir}", mono_st)
+                v.text("d2", "Models  ${st.paths.models_dir}", mono_st)
+            }
 
-        v.row("p_btns", ui.Box { gap: 10.0, align: .Center }) { mut v =>
-            vox.ui_theme.btn(mut v, pal, "op_d", .Some(.Folder), "Open data folder", .Surface, .Md, .OpenFolder { path: od_path.clone() })
-            vox.ui_theme.btn(mut v, pal, "op_m", .Some(.Folder), "Open models folder", .Surface, .Md, .OpenFolder { path: om_path.clone() })
-            v.spacer("sp", .Fill, .Hug)
+            v.row("p_btns", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                vox.ui_theme.btn(mut v, pal, "op_d", .Some(.Folder), "Data folder", .Surface, .Md, .OpenFolder { path: od_path.clone() })
+                vox.ui_theme.btn(mut v, pal, "op_m", .Some(.Folder), "Models", .Surface, .Md, .OpenFolder { path: om_path.clone() })
+            }
+            vox.ui_theme.hairline(mut v, pal, "rst_div")
             vox.ui_theme.btn(mut v, pal, "rst", .Some(.Refresh), "Reset defaults", .Danger, .Md, .ResetDefaults)
         }
-    }
 
-    vox.ui_theme.panel(
-        mut v,
-        pal,
-        "diag_panel",
-        "Diagnostics console",
-        "Inspect engine logs, downloads, and keyboard hook events",
-    ) { mut v =>
-        vox.ui_theme.toggle_row(
-            mut v,
-            pal,
-            theme,
-            "sw_dbg",
-            "Stream raw key hook events",
-            "Logs key chords below to verify shortcut behavior",
-            st.settings.debug_mode,
-            .ToggleDebugMode,
-        )
+        vox.ui_theme.panel(
+            mut v, pal, "diag_panel",
+            "Diagnostics console",
+            "Engine logs, downloads, and key events",
+        ) { mut v =>
+            vox.ui_theme.toggle_row(
+                mut v, pal, theme, "sw_dbg",
+                "Stream raw key hook events",
+                "Logs chords below to verify shortcuts",
+                st.settings.debug_mode,
+                .ToggleDebugMode,
+            )
 
-        let term_st = v.style(ui.Style {
-            bg: .Some(ui.Color.srgb(24u8, 21u8, 18u8, 1.0)),
-            border_w: 1.0,
-            border: .Some(pal.line_strong),
-            radius: 14.0,
-            corners: .Squircle,
-            pad: ui.Insets.all(16.0),
-        })
-        let mono_info = v.style(ui.Style.plain().with_font(ui.Font.sized(11.5, ui.FACE_MONO)).with_color(ui.Color.srgb(214u8, 206u8, 196u8, 1.0)))
-        let mono_warn = v.style(ui.Style.plain().with_font(ui.Font.sized(11.5, ui.FACE_MONO)).with_color(ui.Color.srgb(245u8, 178u8, 56u8, 1.0)))
-        let mono_err = v.style(ui.Style.plain().with_font(ui.Font.sized(11.5, ui.FACE_MONO)).with_color(ui.Color.srgb(244u8, 72u8, 96u8, 1.0)))
+            let term_st = v.style(ui.Style {
+                bg: .Some(ui.Color.srgb(24u8, 21u8, 18u8, 1.0)),
+                border_w: 1.0,
+                border: .Some(pal.line_strong),
+                radius: 12.0,
+                corners: .Squircle,
+                pad: ui.Insets.all(14.0),
+            })
+            let mono_info = v.style(ui.Style.plain().with_font(ui.Font.sized(11.5, ui.FACE_MONO)).with_color(ui.Color.srgb(214u8, 206u8, 196u8, 1.0)))
+            let mono_warn = v.style(ui.Style.plain().with_font(ui.Font.sized(11.5, ui.FACE_MONO)).with_color(ui.Color.srgb(245u8, 178u8, 56u8, 1.0)))
+            let mono_err = v.style(ui.Style.plain().with_font(ui.Font.sized(11.5, ui.FACE_MONO)).with_color(ui.Color.srgb(244u8, 72u8, 96u8, 1.0)))
 
-        v.col("term_well", ui.Box { w: .Fill, min_h: 120.0, gap: 6.0, style: term_st }) { mut v =>
-            if st.settings.debug_mode && !st.diag_events.is_empty() {
-                v.text("kdiag", "KEYS > ${std.text.join(st.diag_events, "  |  ")}", mono_warn)
-            }
-            if st.logs.is_empty() {
-                v.text("empty_lg", "vox> Engine ready", mono_info)
-            } else {
-                let lim = if st.logs.len() > 16u64 { 16u64 } else { st.logs.len() }
-                for i in 0..lim {
-                    let line = st.logs[i]
-                    let lst = if line.level == "ERROR" { mono_err } else if line.level == "WARN" { mono_warn } else { mono_info }
-                    v.text("lg_$i", "[${line.level}] ${line.msg}", lst)
+            v.col("term_well", ui.Box { w: .Fill, min_h: 160.0, gap: 5.0, style: term_st }) { mut v =>
+                if st.settings.debug_mode && !st.diag_events.is_empty() {
+                    v.text("kdiag", "KEYS > ${std.text.join(st.diag_events, "  |  ")}", mono_warn)
+                }
+                if st.logs.is_empty() {
+                    v.text("empty_lg", "vox> Engine ready", mono_info)
+                } else {
+                    let lim = if st.logs.len() > 10u64 { 10u64 } else { st.logs.len() }
+                    for i in 0..lim {
+                        let line = st.logs[i]
+                        let lst = if line.level == "ERROR" { mono_err } else if line.level == "WARN" { mono_warn } else { mono_info }
+                        v.text("lg_$i", "[${line.level}] ${line.msg}", lst)
+                    }
                 }
             }
         }

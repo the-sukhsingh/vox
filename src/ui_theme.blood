@@ -331,7 +331,8 @@ pub fn btn<Msg>(
         v.on_click(move msg)
         v.row("cap", ui.Box { w: .Hug, h: .Fixed { pt: cap_h }, gap: 7.0, align: .Center, style: face_st }) { mut v =>
             if icon is .Some(ic) {
-                vox.ui_icons.draw_icon_w(mut v, "ic", ic, icon_pt, fg, 2.0)
+                let ic_sw: f32 = if size is .Hero { 1.65 } else if size is .Sm { 1.25 } else { 1.4 }
+                vox.ui_icons.draw_icon_w(mut v, "ic", ic, icon_pt, fg, ic_sw)
             }
             v.text("lbl", label, lbl_st)
         }
@@ -378,7 +379,7 @@ pub fn icon_btn<Msg>(
         v.on_click(move msg)
         v.describe_label(a11y_label)
         v.row("cap", ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: side }, align: .Center, justify: .Center, style: face_st }) { mut v =>
-            vox.ui_icons.draw_icon_w(mut v, "ic", icon, icon_pt, fg, 1.85)
+            vox.ui_icons.draw_icon_w(mut v, "ic", icon, icon_pt, fg, 1.35)
         }
     }
 }
@@ -427,8 +428,8 @@ pub fn dock_item<Msg>(
 
     v.row(key, ui.Box { w: .Hug, h: .Hug, style: base_st }) { mut v =>
         v.on_click(move msg)
-        v.row("cap", ui.Box { w: .Hug, h: .Fixed { pt: 38.0 }, gap: 7.0, align: .Center, style: face_st }) { mut v =>
-            vox.ui_icons.draw_icon_w(mut v, "ic", icon, 16.0, ic_col, if active { 2.1 } else { 1.75 })
+        v.row("cap", ui.Box { w: .Hug, h: .Fixed { pt: 36.0 }, gap: 6.0, align: .Center, style: face_st }) { mut v =>
+            vox.ui_icons.draw_icon_w(mut v, "ic", icon, 15.0, ic_col, if active { 1.5 } else { 1.3 })
             v.text("lbl", label, lbl_st)
             if !count_txt.is_empty() {
                 let c_bg = if active { ui.Color.srgb(255u8, 255u8, 255u8, 0.22) } else { pal.well }
@@ -533,11 +534,11 @@ pub fn chip<Msg>(
         v.on_click(move msg)
         v.row("cap", ui.Box { w: .Hug, gap: 6.0, align: .Center, style: st }) { mut v =>
             if selected && !removable {
-                vox.ui_icons.draw_icon_w(mut v, "chk", .Check, 12.0, fg, 2.1)
+                vox.ui_icons.draw_icon_w(mut v, "chk", .Check, 11.5, fg, 1.55)
             }
             v.text("lbl", label, txt_st)
             if removable {
-                vox.ui_icons.draw_icon_w(mut v, "rm", .Close, 11.0, pal.ink_muted, 1.8)
+                vox.ui_icons.draw_icon_w(mut v, "rm", .Close, 10.5, pal.ink_muted, 1.35)
             }
         }
     }
@@ -735,13 +736,13 @@ pub fn panel<Msg>(
     subtitle: str,
     body: (mut ui.View<Msg>) -> (),
 ) {
-    float_card(mut v, pal, key, pal.surface, pal.bevel, pal.line, ui.Insets.all(20.0), 4.0, 14.0) { mut v =>
+    float_card(mut v, pal, key, pal.surface, pal.bevel, pal.line, ui.Insets.all(16.0), 4.0, 12.0) { mut v =>
         if !title.is_empty() {
-            v.col("hdr", ui.Box { w: .Fill, gap: 3.0 }) { mut v =>
-                let t_st = v.style(ui.Style.plain().with_font(font_sans(15.0, ui.FACE_SEMIBOLD)).with_color(pal.ink))
+            v.col("hdr", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                let t_st = v.style(ui.Style.plain().with_font(font_sans(14.5, ui.FACE_SEMIBOLD)).with_color(pal.ink))
                 v.text("ttl", title, t_st)
                 if !subtitle.is_empty() {
-                    let s_st = v.style(ui.Style.plain().with_font(font_sans(12.5, ui.FACE_REGULAR)).with_color(pal.ink_muted))
+                    let s_st = v.style(ui.Style.plain().with_font(font_sans(12.0, ui.FACE_REGULAR)).with_color(pal.ink_muted))
                     v.text("sub", subtitle, s_st)
                 }
             }
@@ -750,13 +751,30 @@ pub fn panel<Msg>(
     }
 }
 
-/// Full-width padded bento stage inside scroll view.
+/// Comfortable centered max-width container so wide monitors never stretch content edge-to-edge.
+pub const CONTENT_MAX_W: f32 = 1040.0
+
+pub fn centered_row<Msg>(mut v: ui.View<Msg>, key: str, pad: ui.Insets, body: (mut ui.View<Msg>) -> ()) {
+    let p_st = v.style(ui.Style { pad })
+    v.row(key, ui.Box { w: .Fill, h: .Hug, style: p_st }) { mut v =>
+        v.spacer("sl", .Fill, .Hug)
+        v.col("inner", ui.Box { w: .Fixed { pt: CONTENT_MAX_W }, h: .Hug }) { mut v =>
+            body(mut v)
+        }
+        v.spacer("sr", .Fill, .Hug)
+    }
+}
+
 pub fn centered_page<Msg>(mut v: ui.View<Msg>, key: str, body: (mut ui.View<Msg>) -> ()) {
-    let pad_st = v.style(ui.Style {
-        pad: ui.Insets { left: 28.0, top: 8.0, right: 28.0, bottom: 28.0 },
+    let p_st = v.style(ui.Style {
+        pad: ui.Insets { left: 24.0, top: 6.0, right: 24.0, bottom: 16.0 },
     })
-    v.col(key, ui.Box { w: .Fill, h: .Hug, gap: 16.0, style: pad_st }) { mut v =>
-        body(mut v)
+    v.row(key, ui.Box { w: .Fill, h: .Hug, style: p_st }) { mut v =>
+        v.spacer("sl", .Fill, .Hug)
+        v.col("inner", ui.Box { w: .Fixed { pt: CONTENT_MAX_W }, h: .Hug, gap: 14.0 }) { mut v =>
+            body(mut v)
+        }
+        v.spacer("sr", .Fill, .Hug)
     }
 }
 
@@ -775,8 +793,8 @@ pub fn toggle_row<Msg>(
     checked: bool,
     move msg: Msg,
 ) {
-    let d_st = v.style(ui.Style.plain().with_font(font_sans(12.0, ui.FACE_REGULAR)).with_color(pal.ink_muted))
-    let det_pad = v.style(ui.Style { pad: ui.Insets { left: 16.0, top: 0.0, right: 64.0, bottom: 4.0 } })
+    let d_st = v.style(ui.Style.plain().with_font(font_sans(11.5, ui.FACE_REGULAR)).with_color(pal.ink_muted))
+    let det_pad = v.style(ui.Style { pad: ui.Insets { left: 16.0, top: 0.0, right: 24.0, bottom: 0.0 } })
     v.col(key, ui.Box { w: .Fill, gap: 0.0 }) { mut v =>
         ui.kit.switch(mut v, "sw", title, checked, move msg, theme)
         if !detail.is_empty() {

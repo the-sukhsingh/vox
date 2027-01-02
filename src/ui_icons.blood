@@ -70,15 +70,15 @@ priv fn hcubic(
 }
 
 pub fn draw_icon<Msg>(mut v: ui.View<Msg>, key: str, icon: Icon, box_pt: f32, ink: ui.Color) {
-    let sw: f32 = (box_pt / 24.0) * 1.85
-    let eff_w: f32 = if sw < 1.35 { 1.35 } else if sw > 2.2 { 2.2 } else { sw }
+    let sw: f32 = (box_pt / 24.0) * 1.65
+    let eff_w: f32 = if sw < 1.15 { 1.15 } else if sw > 1.75 { 1.75 } else { sw }
     draw_icon_w(mut v, key, icon, box_pt, ink, eff_w)
 }
 
-/// Renders an icon with an explicit stroke width matching the adjacent text weight (better-ui).
+/// Renders an icon with an explicit crisp stroke width tuned for small UI icons.
 pub fn draw_icon_w<Msg>(mut v: ui.View<Msg>, key: str, icon: Icon, box_pt: f32, ink: ui.Color, stroke_px: f32) {
     v.canvas_static(key, ui.Size.new(box_pt, box_pt)) { mut c =>
-        let eff_w: f32 = if stroke_px < 1.25 { 1.25 } else if stroke_px > 2.5 { 2.5 } else { stroke_px }
+        let eff_w: f32 = if stroke_px < 1.05 { 1.05 } else if stroke_px > 2.0 { 2.0 } else { stroke_px }
         let st = ui.canvas.StrokeStyle {
             width: eff_w,
             ink,
