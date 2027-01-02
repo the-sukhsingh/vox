@@ -81,6 +81,7 @@ pub enum UiTheme {
 pub enum StudioTab {
     Studio
     Transcripts
+    Analytics
     Models
     Vocabulary
     AiCleanup
@@ -160,6 +161,7 @@ pub struct AppSettings {
 
     pub history_limit: u64 = 50u64
     pub retention_period: RetentionPeriod = .PreserveLimit
+    pub typing_wpm: u32 = 40u32
 
     pub post_process_enabled: bool = false
     pub post_process_provider_id: str = "openai"
@@ -248,6 +250,58 @@ pub struct HistoryEntry {
     pub language: str
     pub model_id: str
     pub duration_secs: f64
+}
+
+@derive(Show)
+pub struct UsageEvent {
+    pub id: i64
+    pub timestamp: i64
+    pub source: str
+    pub duration_secs: f64
+    pub processing_secs: f64
+    pub words: u64
+    pub chars: u64
+    pub ai_polished: bool
+    pub language: str
+    pub model_id: str
+}
+
+@derive(Show)
+pub struct LangStat {
+    pub language: str
+    pub sessions: u64
+    pub words: u64
+    pub duration_secs: f64
+}
+
+@derive(Show)
+pub struct DayStat {
+    pub label: str
+    pub sessions: u64
+    pub words: u64
+    pub saved_secs: f64
+}
+
+@derive(Show)
+pub struct AnalyticsSummary {
+    pub sessions: u64
+    pub live_sessions: u64
+    pub file_sessions: u64
+    pub ai_sessions: u64
+    pub words: u64
+    pub chars: u64
+    pub speaking_secs: f64
+    pub file_audio_secs: f64
+    pub processing_secs: f64
+    pub vox_time_secs: f64
+    pub est_typing_secs: f64
+    pub time_saved_secs: f64
+    pub dictation_wpm: f64
+    pub speed_multiplier: f64
+    pub avg_processing_secs: f64
+    pub active_days: u64
+    pub top_langs: Vec<LangStat>
+    pub daily: Vec<DayStat>
 }
 
 @derive(Show)

@@ -33,6 +33,10 @@ pub enum Icon {
     Alert
     Keyboard
     Volume
+    BarChart
+    Clock
+    Zap
+    Shield
 }
 
 @inline
@@ -559,6 +563,36 @@ pub fn draw_icon<Msg>(mut v: ui.View<Msg>, key: str, icon: Icon, box_pt: f32, in
                 hcubic(mut c, s, 18.0, 12.0, 18.0, 13.137, 17.625, 14.18, 17.0, 15.0, st)
                 hcubic(mut c, s, 20.0, 7.0, 21.251, 8.366, 22.0, 10.106, 22.0, 12.0, st)
                 hcubic(mut c, s, 22.0, 12.0, 22.0, 13.894, 21.251, 15.634, 20.0, 17.0, st)
+            }
+            .BarChart => {
+                hline(mut c, s, 3.0, 20.0, 21.0, 20.0, st)
+                hline(mut c, s, 6.5, 20.0, 6.5, 13.0, st)
+                hline(mut c, s, 12.0, 20.0, 12.0, 5.5, st)
+                hline(mut c, s, 17.5, 20.0, 17.5, 9.5, st)
+            }
+            .Clock => {
+                hcubic(mut c, s, 22.0, 12.0, 22.0, 6.477, 17.523, 2.0, 12.0, 2.0, st)
+                hcubic(mut c, s, 12.0, 2.0, 6.477, 2.0, 2.0, 6.477, 2.0, 12.0, st)
+                hcubic(mut c, s, 2.0, 12.0, 2.0, 17.523, 6.477, 22.0, 12.0, 22.0, st)
+                hcubic(mut c, s, 12.0, 22.0, 17.523, 22.0, 22.0, 17.523, 22.0, 12.0, st)
+                hline(mut c, s, 12.0, 7.0, 12.0, 12.0, st)
+                hline(mut c, s, 12.0, 12.0, 15.5, 14.0, st)
+            }
+            .Zap => {
+                hline(mut c, s, 13.2, 2.5, 5.0, 13.2, st)
+                hline(mut c, s, 5.0, 13.2, 11.4, 13.2, st)
+                hline(mut c, s, 11.4, 13.2, 10.6, 21.5, st)
+                hline(mut c, s, 10.6, 21.5, 19.0, 10.8, st)
+                hline(mut c, s, 19.0, 10.8, 12.6, 10.8, st)
+                hline(mut c, s, 12.6, 10.8, 13.2, 2.5, st)
+            }
+            .Shield => {
+                hcubic(mut c, s, 12.0, 2.5, 15.5, 4.5, 18.0, 5.0, 20.0, 5.3, st)
+                hcubic(mut c, s, 20.0, 5.3, 20.0, 12.5, 17.5, 18.2, 12.0, 21.5, st)
+                hcubic(mut c, s, 12.0, 21.5, 6.5, 18.2, 4.0, 12.5, 4.0, 5.3, st)
+                hcubic(mut c, s, 4.0, 5.3, 6.0, 5.0, 8.5, 4.5, 12.0, 2.5, st)
+                hline(mut c, s, 9.0, 12.2, 11.1, 14.3, st)
+                hline(mut c, s, 11.1, 14.3, 15.4, 9.6, st)
             }
         }
     }

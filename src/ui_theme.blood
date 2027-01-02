@@ -670,9 +670,64 @@ pub fn count_words(s: str) -> u64 {
     n
 }
 
+pub fn format_duration_human(secs: f64) -> str {
+    let clamped = if secs < 0.0 { 0.0 } else { secs }
+    let total = (clamped + 0.5).to_i64()
+    if total <= 0i64 { return "0s" }
+    let u = total.to_u64()
+    if u < 60u64 { return "${u}s" }
+    let mins = u / 60u64
+    let rem_s = u % 60u64
+    if mins < 60u64 {
+        if rem_s == 0u64 { "${mins}m" } else { "${mins}m ${rem_s}s" }
+    } else {
+        let hrs = mins / 60u64
+        let rem_m = mins % 60u64
+        if rem_m == 0u64 { "${hrs}h" } else { "${hrs}h ${rem_m}m" }
+    }
+}
+
+pub fn format_u64_commas(n: u64) -> str {
+    let s = "$n"
+    if s.len() <= 3u64 { return s }
+    let out = ""
+    let len = s.len()
+    for i in 0..len {
+        if i > 0u64 && ((len - i) % 3u64 == 0u64) {
+            out.push(",")
+        }
+        let ch_slice = s[i..(i + 1u64)]
+        out.push(ch_slice)
+    }
+    out
+}
+
+pub fn parse_u64_strict(s: str) -> Option<u64> {
+    let t = s.trim()
+    if t.is_empty() { return .None }
+    let acc: u64 = 0u64
+    for i in 0..t.len() {
+        let b = t.byte(i)
+        if b < 48u8 || b > 57u8 { return .None }
+        let d = (b - 48u8).to_u64()
+        if acc > 1_000_000u64 { return .Some(1_000_000u64) }
+        acc = acc * 10u64 + d
+    }
+    .Some(acc)
+}
+
 test "format_mm_ss and count_words helpers" {
     assert format_mm_ss(0u64) == "00:00"
     assert format_mm_ss(65u64) == "01:05"
     assert count_words("") == 0u64
     assert count_words("  hello   tinyasr studio \n world ") == 4u64
+    assert format_duration_human(0.0) == "0s"
+    assert format_duration_human(42.2) == "42s"
+    assert format_duration_human(185.0) == "3m 5s"
+    assert format_duration_human(3720.0) == "1h 2m"
+    assert format_u64_commas(950u64) == "950"
+    assert format_u64_commas(1234567u64) == "1,234,567"
+    assert (parse_u64_strict("250") ?? 0u64) == 250u64
+    assert (parse_u64_strict("0") ?? 9u64) == 0u64
+    assert parse_u64_strict("abc") is .None
 }
