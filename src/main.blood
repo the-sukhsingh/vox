@@ -907,7 +907,7 @@ pub fn main() -> u8 {
                         kind: .Standard {
                             initial_size: ui.Size.new(1140.0, 760.0),
                             min: .Some(ui.Size.new(880.0, 600.0)),
-                            toolbar: .Unified { sidebar_w: 244.0 },
+                            toolbar: .Unified { sidebar_w: 0.0 },
                             close: if s.settings.show_tray_icon { .Hide } else { .Close },
                             visible: s.show_window,
                         },
