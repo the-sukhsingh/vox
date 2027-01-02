@@ -1,0 +1,693 @@
+/// Vox Launch Film — Wise-style high-energy kinetic typography in pure Bloodshot.
+/// 960 x 540 pt (1920 x 1080 px @ 60 fps), 18.00s at 128 BPM.
+/// Soundtrack: @anaarsonist/ruido 128 BPM minimal electronic groove + UI SFX.
+namespace bloodshot.vox_wise
+
+priv const W: f32 = 960.0
+priv const H: f32 = 540.0
+priv const CX: f32 = 480.0
+priv const CY: f32 = 270.0
+priv const DUR_NS: u64 = 18_000_000_000u64
+
+// Custom serif italic face slot (Georgia Italic on Windows)
+priv const FACE_SERIF_IT: u8 = 16u8
+
+// Authentic Vox + Wise-energy palette
+priv const CREAM: ui.Color       = ui.Color.srgb(247u8, 243u8, 236u8, 1.0)
+priv const RAIL: ui.Color        = ui.Color.srgb(233u8, 227u8, 217u8, 1.0)
+priv const WHITE: ui.Color       = ui.Color.srgb(255u8, 255u8, 255u8, 1.0)
+priv const BEVEL: ui.Color       = ui.Color.srgb(214u8, 205u8, 190u8, 1.0)
+priv const LINE: ui.Color        = ui.Color.srgb(28u8, 25u8, 23u8, 0.10)
+priv const INK: ui.Color         = ui.Color.srgb(24u8, 21u8, 19u8, 1.0)
+priv const INK_SEC: ui.Color     = ui.Color.srgb(92u8, 86u8, 79u8, 1.0)
+priv const INK_MUTED: ui.Color   = ui.Color.srgb(138u8, 130u8, 120u8, 1.0)
+priv const CHARCOAL: ui.Color    = ui.Color.srgb(20u8, 18u8, 16u8, 1.0)
+priv const BLACK: ui.Color       = ui.Color.srgb(10u8, 9u8, 8u8, 1.0)
+priv const WHEEL_BG: ui.Color    = ui.Color.srgb(28u8, 17u8, 13u8, 1.0)
+
+priv const CORAL: ui.Color       = ui.Color.srgb(228u8, 82u8, 64u8, 1.0)
+priv const CORAL_HI: ui.Color    = ui.Color.srgb(242u8, 108u8, 90u8, 1.0)
+priv const CORAL_DEEP: ui.Color  = ui.Color.srgb(174u8, 44u8, 30u8, 1.0)
+priv const CORAL_SOFT: ui.Color  = ui.Color.srgb(253u8, 232u8, 226u8, 1.0)
+priv const PEACH: ui.Color       = ui.Color.srgb(247u8, 168u8, 126u8, 1.0)
+priv const JADE: ui.Color        = ui.Color.srgb(16u8, 146u8, 100u8, 1.0)
+priv const JADE_SOFT: ui.Color   = ui.Color.srgb(224u8, 246u8, 236u8, 1.0)
+
+priv const SLATE_BG: ui.Color    = ui.Color.srgb(24u8, 36u8, 54u8, 1.0)
+priv const TERRA_BG: ui.Color    = ui.Color.srgb(112u8, 42u8, 28u8, 1.0)
+priv const PINE_BG: ui.Color     = ui.Color.srgb(18u8, 58u8, 46u8, 1.0)
+priv const DARK_CARD: ui.Color   = ui.Color.srgb(26u8, 23u8, 21u8, 1.0)
+priv const CREAM_DIM: ui.Color   = ui.Color.srgb(247u8, 243u8, 236u8, 0.44)
+
+// Hard editorial cut timestamps (matching assets/launch/wise-score.mjs!)
+priv const T_HOOK_B: u64    = 850_000_000u64
+priv const T_WHEEL: u64     = 1_550_000_000u64
+priv const T_MANIFESTO: u64 = 2_850_000_000u64
+priv const T_CORAL_DROP: u64 = 4_750_000_000u64
+priv const T_MORPH: u64     = 6_200_000_000u64
+priv const T_CHAT: u64      = 9_400_000_000u64
+priv const T_LANG_1: u64    = 11_450_000_000u64
+priv const T_LANG_2: u64    = 12_150_000_000u64
+priv const T_LANG_3: u64    = 12_850_000_000u64
+priv const T_STROBE: u64    = 13_550_000_000u64
+priv const T_REVEAL: u64    = 14_350_000_000u64
+priv const T_FINALE: u64    = 16_550_000_000u64
+
+priv fn clamp01(x: f32) -> f32 { ui.clamp01(x) }
+priv fn lerp(a: f32, b: f32, p: f32) -> f32 { a + (b - a) * p }
+
+priv fn fill_bg(mut v: ui.View<bloodshot.PreviewMsg>, key: str, c: ui.Color) {
+    let _ = bloodshot.draw_panel(mut v, key, ui.Rect.new(0.0, 0.0, W, H), bloodshot.PanelSpec { fill: c })
+}
+
+priv fn draw_vox_mark(mut v: ui.View<bloodshot.PreviewMsg>, key: str, cx: f32, cy: f32, size: f32, color: ui.Color, t_s: f32, live: bool) {
+    let hs = size * 0.5
+    let bw = size * 0.088
+    let step = size * 0.132
+    let base_h: [f32; 7] = [0.20, 0.42, 0.68, 0.88, 0.58, 0.36, 0.18]
+    for i in 0..7 {
+        let idx = i.to_f32()
+        let bx = cx - 3.0 * step + idx * step - bw * 0.5
+        let mod_h = if live {
+            0.80 + 0.28 * (0.5 + 0.5 * std.f32.sin(t_s * 11.0 + idx * 0.85))
+        } else {
+            1.0
+        }
+        let bh = size * base_h[i] * mod_h
+        let by = cy - bh * 0.5
+        let _ = bloodshot.draw_pill(mut v, "${key}_$i", ui.Rect.new(bx, by, bw, bh), bloodshot.PillSpec { fill: color })
+    }
+    let _ = hs
+}
+
+priv fn draw_vox_badge(mut v: ui.View<bloodshot.PreviewMsg>, key: str, x: f32, y: f32, side: f32, t_s: f32, live: bool) {
+    let rad = side * 0.27
+    let lip = side * 0.075
+    let _ = bloodshot.draw_panel(mut v, "${key}_lip", ui.Rect.new(x, y + lip, side, side), bloodshot.PanelSpec { radius: rad, fill: CORAL_DEEP })
+    let _ = bloodshot.draw_panel(mut v, "${key}_face", ui.Rect.new(x, y, side, side), bloodshot.PanelSpec { radius: rad, fill: CORAL })
+    draw_vox_mark(mut v, "${key}_w", x + side * 0.5, y + side * 0.5, side * 0.72, WHITE, t_s, live)
+}
+
+priv fn draw_tracked_centered(
+    mut v: ui.View<bloodshot.PreviewMsg>,
+    mut stage: bloodshot.Stage,
+    key: str,
+    text: str,
+    cx: f32,
+    y: f32,
+    style: bloodshot.TypeStyle,
+) {
+    let tw = style.width(text)
+    stage.type_line(mut v, key, text, bloodshot.StyledTextSpec { x: cx - tw * 0.5, y, style })
+}
+
+priv fn draw_text_left(
+    mut v: ui.View<bloodshot.PreviewMsg>,
+    mut stage: bloodshot.Stage,
+    key: str,
+    text: str,
+    x: f32,
+    y: f32,
+    size_pt: f32,
+    face: u8,
+    ink: ui.Color,
+    tracking_em: f32 = -0.025,
+) {
+    let st = bloodshot.TypeStyle.new(size_pt, face, ink).tracking(tracking_em)
+    stage.type_line(mut v, key, text, bloodshot.StyledTextSpec { x, y, style: st })
+}
+
+priv fn draw_text_center(
+    mut v: ui.View<bloodshot.PreviewMsg>,
+    mut stage: bloodshot.Stage,
+    key: str,
+    text: str,
+    cx: f32,
+    y: f32,
+    size_pt: f32,
+    face: u8,
+    ink: ui.Color,
+    tracking_em: f32 = -0.03,
+) {
+    draw_tracked_centered(mut v, mut stage, key, text, cx, y, bloodshot.TypeStyle.new(size_pt, face, ink).tracking(tracking_em))
+}
+
+priv fn draw_arrow_up(mut v: ui.View<bloodshot.PreviewMsg>, key: str, cx: f32, cy: f32, s: f32, ink: ui.Color) {
+    let st = ui.canvas.StrokeStyle { width: 2.6 * s, ink, caps: ui.CAP_ROUND }
+    let g = bloodshot.place(mut v, "${key}_p", cx - 10.0 * s, cy - 10.0 * s, 20.0 * s, 20.0 * s)
+    v.canvas_static(key, ui.Size.new(20.0 * s, 20.0 * s)) { mut c =>
+        c.line(ui.canvas.Pt.new(10.0 * s, 15.5 * s), ui.canvas.Pt.new(10.0 * s, 4.5 * s), st)
+        c.line(ui.canvas.Pt.new(10.0 * s, 4.5 * s), ui.canvas.Pt.new(5.0 * s, 9.5 * s), st)
+        c.line(ui.canvas.Pt.new(10.0 * s, 4.5 * s), ui.canvas.Pt.new(15.0 * s, 9.5 * s), st)
+    }
+    v.end(move g)
+}
+
+priv fn draw_arrow_down(mut v: ui.View<bloodshot.PreviewMsg>, key: str, cx: f32, cy: f32, s: f32, ink: ui.Color) {
+    let st = ui.canvas.StrokeStyle { width: 2.4 * s, ink, caps: ui.CAP_ROUND }
+    let g = bloodshot.place(mut v, "${key}_p", cx - 10.0 * s, cy - 10.0 * s, 20.0 * s, 20.0 * s)
+    v.canvas_static(key, ui.Size.new(20.0 * s, 20.0 * s)) { mut c =>
+        c.line(ui.canvas.Pt.new(10.0 * s, 4.5 * s), ui.canvas.Pt.new(10.0 * s, 15.5 * s), st)
+        c.line(ui.canvas.Pt.new(10.0 * s, 15.5 * s), ui.canvas.Pt.new(5.5 * s, 11.0 * s), st)
+        c.line(ui.canvas.Pt.new(10.0 * s, 15.5 * s), ui.canvas.Pt.new(14.5 * s, 11.0 * s), st)
+    }
+    v.end(move g)
+}
+
+// ============================================================================
+// Scene painters (11 sharp editorial cuts modeled on the Wise launch film!)
+// ============================================================================
+
+/// 0.00 - 0.85s: "You [ speak [3.8x faster] ] live"
+priv fn draw_hook_a(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, t_ns: u64) {
+    fill_bg(mut v, "ha_bg", CREAM)
+    let p_in = bloodshot.snap_window(t_ns, 0u64, bloodshot.ms(320))
+    let p_pill = bloodshot.snap_window(t_ns, bloodshot.ms(140), bloodshot.ms(340))
+    let y: f32 = 244.0 + lerp(16.0, 0.0, p_in)
+
+    draw_text_left(mut v, mut stage, "ha_you", "You", 174.0, y, 40.0, ui.FACE_SEMIBOLD, INK)
+    // Inline capsule rail holding "speak" + coral badge "3.8× faster"
+    let rail_w: f32 = lerp(210.0, 386.0, p_pill)
+    let _ = bloodshot.draw_pill(mut v, "ha_rail", ui.Rect.new(260.0, y - 6.0, rail_w, 62.0), bloodshot.PillSpec { fill: RAIL })
+    draw_text_left(mut v, mut stage, "ha_spk", "speak", 282.0, y, 36.0, ui.FACE_MEDIUM, INK)
+    let badge_w: f32 = lerp(90.0, 224.0, p_pill)
+    let _ = bloodshot.draw_pill(mut v, "ha_bdg", ui.Rect.new(408.0, y + 2.0, badge_w, 46.0), bloodshot.PillSpec { fill: CORAL })
+    if p_pill > 0.25 {
+        draw_text_center(mut v, mut stage, "ha_fast", "3.8x faster", 408.0 + badge_w * 0.5, y + 6.0, 28.0, ui.FACE_BOLD, WHITE, -0.02)
+    }
+    draw_text_left(mut v, mut stage, "ha_live", "live", 672.0, y, 40.0, ui.FACE_SEMIBOLD, INK)
+}
+
+/// 0.85 - 1.55s: "Cloud gets [ ↓ slower ]"
+priv fn draw_hook_b(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, t_ns: u64) {
+    fill_bg(mut v, "hb_bg", CREAM)
+    let lt = t_ns - T_HOOK_B
+    let p = bloodshot.snap_window(lt, 0u64, bloodshot.ms(280))
+    let y: f32 = 244.0 + lerp(14.0, 0.0, p)
+
+    draw_text_left(mut v, mut stage, "hb_t1", "Cloud gets", 222.0, y, 40.0, ui.FACE_SEMIBOLD, INK)
+    let _ = bloodshot.draw_pill(mut v, "hb_rail", ui.Rect.new(458.0, y - 5.0, 252.0, 62.0), bloodshot.PillSpec { fill: RAIL })
+    let drop_y = lerp(-4.0, 0.0, bloodshot.snap_window(lt, bloodshot.ms(90), bloodshot.ms(260)))
+    let _ = bloodshot.draw_pill(mut v, "hb_dot", ui.Rect.new(469.0, y + 3.0 + drop_y, 46.0, 46.0), bloodshot.PillSpec { fill: PEACH })
+    draw_arrow_down(mut v, "hb_arr", 492.0, y + 26.0 + drop_y, 1.0, INK)
+    draw_text_left(mut v, mut stage, "hb_slw", "slower", 528.0, y, 36.0, ui.FACE_MEDIUM, INK)
+}
+
+/// 1.55 - 2.85s: Scrolling friction roulette + cream split stopwatch reveal
+priv fn draw_wheel(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, t_ns: u64) {
+    let lt = t_ns - T_WHEEL
+    let t_s = bloodshot.secs(lt)
+    let split = bloodshot.whip_window(lt, bloodshot.ms(520), bloodshot.ms(320))
+    let split_x = lerp(0.0, 456.0, split)
+
+    fill_bg(mut v, "wh_bg", WHEEL_BG)
+
+    let items: [str; 8] = [
+        "Cloud uploads",
+        "API keys",
+        "Latency lag",
+        "Rate limits",
+        "Subscriptions",
+        "Filler words",
+        "Data leaks",
+        "No offline",
+    ]
+    let scroll = t_s * 5.2
+    let active_idx: u64 = ((scroll + 0.5).to_i64().to_u64()) % 8u64
+    let panel_cx = lerp(W * 0.5, 456.0 + (W - 456.0) * 0.5, split)
+    let row_h: f32 = 44.0
+
+    stage.bleed_begin(v)
+    for row in 0..8 {
+        let off = row.to_f32() - (scroll - std.f32.floor(scroll)) - 3.5
+        let ry = CY + off * row_h - 16.0
+        let dist = off.abs()
+        if dist < 5.0 {
+            let item_i: u64 = (row + active_idx) % 8u64
+            let is_hi = dist < 0.52
+            let alpha = clamp01(1.0 - (dist / 4.8))
+            let col = if is_hi { WHITE } else { ui.Color.srgb(247u8, 243u8, 236u8, alpha * 0.52) }
+            let dot_col = if is_hi { CORAL } else { ui.Color.srgb(247u8, 243u8, 236u8, alpha * 0.25) }
+            let dot_r: f32 = if is_hi { 5.5 } else { 3.5 }
+            let _ = bloodshot.draw_pill(mut v, "wd_$row", ui.Rect.new(panel_cx - 138.0 - dot_r, ry + 16.0 - dot_r, dot_r * 2.0, dot_r * 2.0), bloodshot.PillSpec { fill: dot_col })
+            draw_text_left(mut v, mut stage, "wl_$row", items[item_i], panel_cx - 118.0, ry, 25.0, if is_hi { ui.FACE_BOLD } else { ui.FACE_MEDIUM }, col, -0.02)
+        }
+    }
+    stage.bleed_end(v)
+
+    // Left cream split panel + coral circular stopwatch
+    if split_x > 2.0 {
+        let _ = bloodshot.draw_panel(mut v, "wh_left", ui.Rect.new(0.0, 0.0, split_x, H), bloodshot.PanelSpec { fill: CREAM })
+        let ccx = split_x * 0.5
+        let c_r = lerp(34.0, 56.0, split)
+        let _ = bloodshot.draw_pill(mut v, "wh_cbg", ui.Rect.new(ccx - c_r, CY - c_r, c_r * 2.0, c_r * 2.0), bloodshot.PillSpec { fill: CORAL })
+        let inner_r = c_r * 0.48
+        let hand_ang = t_s * 6.0
+        // Crisp stopwatch ring (white outer pill + coral inner cutout + ticking hand)
+        let _ = bloodshot.draw_pill(mut v, "wh_ring_o", ui.Rect.new(ccx - inner_r - 2.2, CY - inner_r - 2.2, (inner_r + 2.2) * 2.0, (inner_r + 2.2) * 2.0), bloodshot.PillSpec { fill: WHITE })
+        let _ = bloodshot.draw_pill(mut v, "wh_ring_i", ui.Rect.new(ccx - inner_r + 2.2, CY - inner_r + 2.2, (inner_r - 2.2) * 2.0, (inner_r - 2.2) * 2.0), bloodshot.PillSpec { fill: CORAL })
+        let g = bloodshot.place(mut v, "wh_clk_p", ccx - c_r, CY - c_r, c_r * 2.0, c_r * 2.0)
+        v.canvas_static("wh_clk", ui.Size.new(c_r * 2.0, c_r * 2.0)) { mut c =>
+            let st = ui.canvas.StrokeStyle { width: 4.0, ink: WHITE, caps: ui.CAP_ROUND }
+            let c_pt = ui.canvas.Pt.new(c_r, c_r)
+            c.line(c_pt, ui.canvas.Pt.new(c_r + inner_r * 0.62 * std.f32.cos(hand_ang), c_r + inner_r * 0.62 * std.f32.sin(hand_ang)), st)
+        }
+        v.end(move g)
+    }
+}
+
+/// 2.85 - 4.75s: Charcoal manifesto + italic serif contrast + glitch scramble
+priv fn draw_manifesto(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, t_ns: u64) {
+    fill_bg(mut v, "mf_bg", CHARCOAL)
+    let lt = t_ns - T_MANIFESTO
+    let t_s = bloodshot.secs(lt)
+
+    if t_s < 0.36 {
+        let p = bloodshot.snap_window(lt, 0u64, bloodshot.ms(200))
+        let y = 240.0 + lerp(12.0, 0.0, p)
+        draw_text_center(mut v, mut stage, "mf_0", "What", CX, y, 46.0, FACE_SERIF_IT, WHITE, -0.01)
+    } else if t_s < 1.05 {
+        let p = bloodshot.snap_window(lt, bloodshot.ms(360), bloodshot.ms(220))
+        let y = 242.0 + lerp(8.0, 0.0, p)
+        draw_text_left(mut v, mut stage, "mf_w1", "What if your voice", 204.0, y, 40.0, ui.FACE_MEDIUM, WHITE, -0.025)
+        draw_text_left(mut v, mut stage, "mf_w2", "never", 532.0, y, 40.0, ui.FACE_MEDIUM, WHITE, -0.025)
+        draw_text_left(mut v, mut stage, "mf_w3", "left", 648.0, y - 2.0, 44.0, FACE_SERIF_IT, CORAL_HI, -0.01)
+    } else {
+        // Deterministic rapid scramble glitch -> locks cleanly onto "never left your desk."
+        let frames: [str; 5] = [
+            "n%er *ef!d",
+            "l#ft y*ur ?",
+            "n0 cl0ud _!",
+            "never left.",
+            "never left your desk.",
+        ]
+        let idx_i = ((t_s - 1.05) / 0.14).to_i64()
+        let ci: u64 = if idx_i < 0i64 { 0u64 } else if idx_i > 4i64 { 4u64 } else { idx_i.to_u64() }
+        let jitter_x = if ci < 3u64 { std.f32.sin(t_s * 97.0) * 6.0 } else { 0.0 }
+        let col = if ci == 2u64 { CORAL_HI } else { WHITE }
+        draw_text_center(mut v, mut stage, "mf_scr", frames[ci], CX + jitter_x, 238.0, if ci == 4u64 { 48.0 } else { 48.0 }, if ci == 4u64 { FACE_SERIF_IT } else { ui.FACE_TABULAR_MONO }, col, if ci == 4u64 { 0.01 } else { 0.02 })
+    }
+}
+
+/// 4.75 - 6.20s: Explosive full-bleed Vox Coral brand drop ("meet" -> "Vox")
+priv fn draw_coral_drop(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, t_ns: u64) {
+    fill_bg(mut v, "cd_bg", CORAL)
+    let lt = t_ns - T_CORAL_DROP
+    let t_s = bloodshot.secs(lt)
+
+    // Giant translucent background waveform motif (nod to Wise's giant faint chevron!)
+    let faint = ui.Color.srgb(255u8, 255u8, 255u8, 0.13)
+    stage.bleed_begin(v)
+    let shift = lerp(-28.0, 12.0, bloodshot.snap_window(lt, 0u64, bloodshot.ms(900)))
+    let _ = bloodshot.draw_pill(mut v, "cd_bg1", ui.Rect.new(110.0 + shift, 80.0, 74.0, 380.0), bloodshot.PillSpec { fill: faint })
+    let _ = bloodshot.draw_pill(mut v, "cd_bg2", ui.Rect.new(250.0 + shift, -40.0, 88.0, 620.0), bloodshot.PillSpec { fill: faint })
+    let _ = bloodshot.draw_pill(mut v, "cd_bg3", ui.Rect.new(630.0 - shift, 120.0, 82.0, 340.0), bloodshot.PillSpec { fill: faint })
+    let _ = bloodshot.draw_pill(mut v, "cd_bg4", ui.Rect.new(780.0 - shift, -20.0, 76.0, 560.0), bloodshot.PillSpec { fill: faint })
+    stage.bleed_end(v)
+
+    if t_s < 0.48 {
+        let p = bloodshot.snap_window(lt, 0u64, bloodshot.ms(240))
+        draw_text_center(mut v, mut stage, "cd_meet", "meet", CX, 232.0 + lerp(16.0, 0.0, p), 54.0, FACE_SERIF_IT, WHITE, -0.01)
+    } else {
+        let p = bloodshot.snap_window(lt, bloodshot.ms(480), bloodshot.ms(320))
+        let sc = lerp(0.86, 1.0, p)
+        stage.layer_begin(v, bloodshot.gpu.LayerTransform { sx: sc, sy: sc, anchor_x: CX, anchor_y: CY })
+        draw_vox_mark(mut v, "cd_logo", 358.0, CY, 114.0, WHITE, t_s, true)
+        draw_text_left(mut v, mut stage, "cd_word", "Vox", 436.0, 200.0, 112.0, ui.FACE_BOLD, WHITE, -0.045)
+        stage.layer_end(v)
+    }
+}
+
+/// 6.20 - 9.40s: Inline morph input pill -> expanded composer card + live cursor click
+priv fn draw_morph(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, t_ns: u64) {
+    fill_bg(mut v, "mp_bg", CREAM)
+    let lt = t_ns - T_MORPH
+    let t_s = bloodshot.secs(lt)
+    let exp = bloodshot.whip_window(lt, bloodshot.ms(980), bloodshot.ms(420))
+
+    // Outer flanking words fade gently as pill expands into card
+    let side_a = clamp01(1.0 - exp * 1.45)
+    if side_a > 0.02 {
+        let sc = ui.Color.srgb(24u8, 21u8, 19u8, side_a)
+        draw_text_left(mut v, mut stage, "mp_l", "Speak", 150.0, 244.0, 38.0, ui.FACE_SEMIBOLD, sc)
+        draw_text_left(mut v, mut stage, "mp_r", "anywhere", 648.0, 244.0, 38.0, ui.FACE_SEMIBOLD, sc)
+    }
+
+    // Morphing box geometry: inline capsule (282, 236, 344, 62) -> expanded composer (156, 152, 648, 236)
+    let bx = lerp(282.0, 156.0, exp)
+    let by = lerp(236.0, 152.0, exp)
+    let bw = lerp(344.0, 648.0, exp)
+    let bh = lerp(62.0, 236.0, exp)
+    let br = lerp(31.0, 28.0, exp)
+
+    let _ = bloodshot.draw_panel(mut v, "mp_lip", ui.Rect.new(bx, by + 5.0, bw, bh), bloodshot.PanelSpec { radius: br, fill: BEVEL, shadow_alpha: 0.14 })
+    let _ = bloodshot.draw_panel(mut v, "mp_card", ui.Rect.new(bx, by, bw, bh), bloodshot.PanelSpec { radius: br, fill: WHITE, border: LINE, border_w: 1.5 })
+
+    if exp < 0.35 {
+        draw_vox_badge(mut v, "mp_mk0", bx + 12.0, by + 11.0, 40.0, t_s, true)
+        draw_text_left(mut v, mut stage, "mp_ph", "Press shortcut…", bx + 66.0, by + 17.0, 21.0, ui.FACE_MEDIUM, INK_MUTED, -0.01)
+        let _ = bloodshot.draw_pill(mut v, "mp_go0", ui.Rect.new(bx + bw - 50.0, by + 11.0, 40.0, 40.0), bloodshot.PillSpec { fill: CORAL })
+        draw_arrow_up(mut v, "mp_ar0", bx + bw - 30.0, by + 31.0, 0.9, WHITE)
+    } else {
+        // Expanded composer card!
+        let ca = clamp01((exp - 0.35) / 0.45)
+        let c_ink = ui.Color.srgb(24u8, 21u8, 19u8, ca)
+        let c_mut = ui.Color.srgb(122u8, 114u8, 106u8, ca)
+        draw_vox_badge(mut v, "mp_mk1", bx + 24.0, by + 20.0, 32.0, t_s, true)
+        draw_text_left(mut v, mut stage, "mp_hdr", "From your microphone · 100% offline", bx + 68.0, by + 26.0, 16.0, ui.FACE_MEDIUM, c_mut, -0.01)
+
+        // Streamed dictated phrase
+        let phrase = "Ship the release notes on Tuesday"
+        let tp = clamp01((t_s - 1.24) / 1.18)
+        let n_chars = (tp * phrase.len().to_f32()).to_u64()
+        let shown = if n_chars > 0 { phrase[0..n_chars] } else { "" }
+        let phrase_col = if t_s > 2.55 { JADE } else { c_ink }
+        if !shown.is_empty() {
+            draw_text_left(mut v, mut stage, "mp_txt", shown, bx + 28.0, by + 88.0, 31.0, ui.FACE_SEMIBOLD, phrase_col, -0.025)
+        }
+
+        // Semantic chips pop in along the bottom row
+        let c1 = bloodshot.snap_window(lt, bloodshot.ms(2120), bloodshot.ms(220))
+        let c2 = bloodshot.snap_window(lt, bloodshot.ms(2280), bloodshot.ms(220))
+        let c3 = bloodshot.snap_window(lt, bloodshot.ms(2440), bloodshot.ms(220))
+        if c1 > 0.05 {
+            let _ = bloodshot.draw_pill(mut v, "mc1", ui.Rect.new(bx + 26.0, by + bh - 62.0 + lerp(8.0, 0.0, c1), 138.0, 36.0), bloodshot.PillSpec { fill: JADE_SOFT })
+            draw_text_left(mut v, mut stage, "mc1t", "en-es-it-pt", bx + 44.0, by + bh - 53.0 + lerp(8.0, 0.0, c1), 14.0, ui.FACE_TABULAR_MONO, JADE, 0.0)
+        }
+        if c2 > 0.05 {
+            let _ = bloodshot.draw_pill(mut v, "mc2", ui.Rect.new(bx + 176.0, by + bh - 62.0 + lerp(8.0, 0.0, c2), 104.0, 36.0), bloodshot.PillSpec { fill: RAIL })
+            draw_text_left(mut v, mut stage, "mc2t", "30.7 MiB", bx + 193.0, by + bh - 53.0 + lerp(8.0, 0.0, c2), 14.0, ui.FACE_TABULAR_MONO, INK_SEC, 0.0)
+        }
+        if c3 > 0.05 {
+            let _ = bloodshot.draw_pill(mut v, "mc3", ui.Rect.new(bx + 292.0, by + bh - 62.0 + lerp(8.0, 0.0, c3), 116.0, 36.0), bloodshot.PillSpec { fill: CORAL_SOFT })
+            draw_text_left(mut v, mut stage, "mc3t", "0 ms cloud", bx + 312.0, by + bh - 53.0 + lerp(8.0, 0.0, c3), 14.0, ui.FACE_SEMIBOLD, CORAL_DEEP, 0.0)
+        }
+
+        // Send / Paste circular coral arrow button
+        let go_press = if t_s >= 2.74 && t_s <= 2.94 { 0.88 } else { 1.0 }
+        let go_s = 50.0 * go_press
+        let go_cx = bx + bw - 48.0
+        let go_cy = by + bh - 44.0
+        let _ = bloodshot.draw_pill(mut v, "mp_go1", ui.Rect.new(go_cx - go_s * 0.5, go_cy - go_s * 0.5, go_s, go_s), bloodshot.PillSpec { fill: CORAL })
+        draw_arrow_up(mut v, "mp_ar1", go_cx, go_cy, 1.05 * go_press, WHITE)
+    }
+
+    // Guided macOS vector cursor: clicks inline pill (0.95s) -> glides to bottom-right of coral ↑ button (2.78s)!
+    let leg1 = bloodshot.whip_window(lt, bloodshot.ms(320), bloodshot.ms(540))
+    let leg2 = bloodshot.whip_window(lt, bloodshot.ms(1900), bloodshot.ms(680))
+    let cur_x = if t_s < 1.85 { lerp(680.0, 446.0, leg1) } else { lerp(446.0, 764.0, leg2) }
+    let cur_y = if t_s < 1.85 { lerp(460.0, 272.0, leg1) } else { lerp(272.0, 352.0, leg2) }
+    let click1: f32 = if t_s >= 0.90 && t_s <= 1.06 { 1.0 } else { 0.0 }
+    let click2: f32 = if t_s >= 2.74 && t_s <= 2.92 { 1.0 } else { 0.0 }
+    let rip: f32 = if t_s >= 0.90 && t_s <= 1.32 { (t_s - 0.90) / 0.42 } else if t_s >= 2.74 && t_s <= 3.16 { (t_s - 2.74) / 0.42 } else { 0.0 }
+    let sk = bloodshot.Sketch.new()
+    bloodshot.draw_cursor(mut sk, bloodshot.CursorKind.Arrow, bloodshot.CursorSpec {
+        x: cur_x, y: cur_y, scale: 1.65,
+        click_down: std.num.max<f32>(click1, click2),
+        ripple_progress: rip,
+        ripple_color: CORAL,
+    })
+    let g_cur = bloodshot.place(mut v, "mp_cur_p", 0.0, 0.0, W, H)
+    v.canvas_static("mp_cur", ui.Size.new(W, H)) { mut c =>
+        let _ = bloodshot.paint_sketch(sk, mut c)
+    }
+    v.end(move g_cur)
+}
+
+/// 9.40 - 11.45s: Instant paste chat bubble exchange
+priv fn draw_chat(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, t_ns: u64) {
+    fill_bg(mut v, "ch_bg", CREAM)
+    let lt = t_ns - T_CHAT
+
+    let b1 = bloodshot.snap_window(lt, bloodshot.ms(80), bloodshot.ms(280))
+    let b2 = bloodshot.snap_window(lt, bloodshot.ms(620), bloodshot.ms(280))
+    let b3 = bloodshot.snap_window(lt, bloodshot.ms(1140), bloodshot.ms(280))
+
+    // Right coral bubble ("You")
+    let y1 = 160.0 + lerp(18.0, 0.0, b1)
+    draw_text_left(mut v, mut stage, "ch_lbl1", "You · pasted via Ctrl+Shift+Space", 428.0, y1 - 26.0, 14.0, ui.FACE_MEDIUM, INK_MUTED, 0.0)
+    let _ = bloodshot.draw_pill(mut v, "ch_b1", ui.Rect.new(274.0, y1, 468.0, 66.0), bloodshot.PillSpec { fill: CORAL })
+    draw_text_left(mut v, mut stage, "ch_t1", "Ship the release notes on Tuesday.", 308.0, y1 + 17.0, 23.0, ui.FACE_SEMIBOLD, WHITE, -0.015)
+
+    // Left white reply 1
+    if b2 > 0.02 {
+        let y2 = 264.0 + lerp(18.0, 0.0, b2)
+        draw_vox_badge(mut v, "ch_av", 206.0, y2 + 12.0, 42.0, bloodshot.secs(lt), true)
+        draw_text_left(mut v, mut stage, "ch_lbl2", "Vox", 268.0, y2 - 22.0, 14.0, ui.FACE_MEDIUM, INK_MUTED, 0.0)
+        let _ = bloodshot.draw_pill(mut v, "ch_b2_lip", ui.Rect.new(266.0, y2 + 4.0, 252.0, 60.0), bloodshot.PillSpec { fill: BEVEL })
+        let _ = bloodshot.draw_pill(mut v, "ch_b2", ui.Rect.new(266.0, y2, 252.0, 60.0), bloodshot.PillSpec { fill: WHITE, border: LINE, border_w: 1.5 })
+        draw_text_left(mut v, mut stage, "ch_t2", "Already pasted.", 298.0, y2 + 15.0, 22.0, ui.FACE_MEDIUM, INK, -0.015)
+    }
+
+    // Left white reply 2
+    if b3 > 0.02 {
+        let y3 = 340.0 + lerp(18.0, 0.0, b3)
+        let _ = bloodshot.draw_pill(mut v, "ch_b3_lip", ui.Rect.new(266.0, y3 + 4.0, 344.0, 60.0), bloodshot.PillSpec { fill: BEVEL })
+        let _ = bloodshot.draw_pill(mut v, "ch_b3", ui.Rect.new(266.0, y3, 344.0, 60.0), bloodshot.PillSpec { fill: WHITE, border: LINE, border_w: 1.5 })
+        draw_text_left(mut v, mut stage, "ch_t3", "3.8x faster. Zero cloud.", 298.0, y3 + 15.0, 22.0, ui.FACE_SEMIBOLD, JADE, -0.015)
+    }
+}
+
+/// 11.45 - 13.55s: 3 Rapid Bold Full-Bleed Language Notification Cuts
+priv fn draw_lang_cut(
+    mut v: ui.View<bloodshot.PreviewMsg>,
+    mut stage: bloodshot.Stage,
+    key: str,
+    bg: ui.Color,
+    title: str,
+    subtitle: str,
+    pack_id: str,
+    lt: u64,
+) {
+    fill_bg(mut v, "${key}_bg", bg)
+    let p = bloodshot.snap_window(lt, 0u64, bloodshot.ms(220))
+    let t_s = bloodshot.secs(lt)
+
+    // Giant subtle pack watermark in background
+    draw_text_center(mut v, mut stage, "${key}_wm", pack_id, CX, 108.0, 128.0, ui.FACE_BOLD, ui.Color.srgb(255u8, 255u8, 255u8, 0.08), -0.05)
+
+    // Floating crisp Vox notification banner
+    let nw: f32 = 620.0
+    let nh: f32 = 104.0
+    let nx = CX - nw * 0.5
+    let ny = CY - nh * 0.5 + lerp(28.0, 0.0, p) + 36.0
+    let _ = bloodshot.draw_panel(mut v, "${key}_lip", ui.Rect.new(nx, ny + 5.0, nw, nh), bloodshot.PanelSpec { radius: 26.0, fill: ui.Color.srgb(0u8, 0u8, 0u8, 0.25) })
+    let _ = bloodshot.draw_panel(mut v, "${key}_card", ui.Rect.new(nx, ny, nw, nh), bloodshot.PanelSpec { radius: 24.0, fill: WHITE })
+    draw_vox_badge(mut v, "${key}_mk", nx + 24.0, ny + 26.0, 52.0, t_s, true)
+    draw_text_left(mut v, mut stage, "${key}_tt", title, nx + 98.0, ny + 22.0, 26.0, ui.FACE_BOLD, INK, -0.02)
+    draw_text_left(mut v, mut stage, "${key}_sub", subtitle, nx + 98.0, ny + 58.0, 17.0, ui.FACE_MEDIUM, INK_MUTED, 0.0)
+    draw_text_left(mut v, mut stage, "${key}_now", "0 ms", nx + nw - 76.0, ny + 28.0, 16.0, ui.FACE_TABULAR_MONO, JADE, 0.0)
+}
+
+/// 13.55 - 14.35s: Pure black strobe type "any" -> "language"
+priv fn draw_strobe(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, t_ns: u64) {
+    fill_bg(mut v, "sb_bg", BLACK)
+    let lt = t_ns - T_STROBE
+    let show_second = lt >= bloodshot.ms(390)
+    if !show_second {
+        draw_text_center(mut v, mut stage, "sb_1", "any", CX, 198.0, 118.0, ui.FACE_BOLD, WHITE, -0.04)
+    } else {
+        draw_text_center(mut v, mut stage, "sb_2", "language", CX, 198.0, 112.0, ui.FACE_BOLD, WHITE, -0.04)
+        draw_text_center(mut v, mut stage, "sb_sub", "38 OFFLINE PACKS · 75+ LANGUAGES", CX, 352.0, 16.0, ui.FACE_TABULAR_MONO, CORAL_HI, 0.08)
+    }
+}
+
+/// 14.35 - 16.55s: Coral rounded mask grows + Vox Studio Bento straightens from 3D tilt!
+priv fn draw_reveal(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, t_ns: u64) {
+    fill_bg(mut v, "rv_bg", BLACK)
+    let lt = t_ns - T_REVEAL
+    let t_s = bloodshot.secs(lt)
+    let grow = bloodshot.snap_window(lt, 0u64, bloodshot.ms(340))
+    let straighten = bloodshot.whip_window(lt, bloodshot.ms(280), bloodshot.ms(720))
+
+    // Growing coral rounded mask fills the screen
+    let mw = lerp(260.0, W + 40.0, grow)
+    let mh = lerp(260.0, H + 40.0, grow)
+    let mr = lerp(74.0, 0.0, grow)
+    stage.bleed_begin(v)
+    let _ = bloodshot.draw_panel(mut v, "rv_mask", ui.Rect.new(CX - mw * 0.5, CY - mh * 0.5, mw, mh), bloodshot.PanelSpec { radius: mr, fill: CORAL })
+    stage.bleed_end(v)
+
+    // Flanking headline words ("Exactly what" [card] "you said")
+    let wa = clamp01((t_s - 0.36) / 0.25)
+    if wa > 0.02 {
+        let wc = ui.Color.srgb(24u8, 21u8, 19u8, wa)
+        draw_text_left(mut v, mut stage, "rv_wl", "Exactly what", 68.0, 248.0, 34.0, ui.FACE_BOLD, wc, -0.03)
+        draw_text_left(mut v, mut stage, "rv_wr", "you said", 756.0, 248.0, 34.0, ui.FACE_BOLD, wc, -0.03)
+    }
+
+    // Hero miniature Vox Studio card rising from below and straightening from perspective tilt!
+    let cw: f32 = 384.0
+    let ch: f32 = 428.0
+    let cx = CX - cw * 0.5
+    let cy = lerp(190.0, 56.0, straighten)
+
+    let tilt = lerp(1.0, 0.0, straighten)
+    // True perspective corner-pin in backing pixels (1920x1080)
+    let src_px = ui.Rect.new(cx * 2.0, cy * 2.0, cw * 2.0, ch * 2.0)
+    let dx_top = 42.0 * tilt * 2.0
+    let dy_r = 22.0 * tilt * 2.0
+    let corners: [ui.canvas.Pt; 4] = [
+        ui.canvas.Pt.new(src_px.x + dx_top, src_px.y),
+        ui.canvas.Pt.new(src_px.right() - dx_top * 0.2, src_px.y + dy_r),
+        ui.canvas.Pt.new(src_px.right() - dx_top * 0.1, src_px.bottom() - dy_r),
+        ui.canvas.Pt.new(src_px.x + dx_top * 0.6, src_px.bottom()),
+    ]
+
+    stage.bleed_begin(v)
+    stage.layer_begin(v, bloodshot.gpu.LayerTransform.identity())
+    let _ = bloodshot.draw_panel(mut v, "rv_lip", ui.Rect.new(cx + 2.0, cy + 6.0, cw - 4.0, ch - 1.0), bloodshot.PanelSpec { radius: 32.0, fill: CORAL_DEEP })
+    let _ = bloodshot.draw_panel(mut v, "rv_ph", ui.Rect.new(cx, cy, cw, ch), bloodshot.PanelSpec { radius: 32.0, fill: CREAM, border: WHITE, border_w: 3.0 })
+    // Header inside Studio card
+    draw_vox_badge(mut v, "rv_mk", cx + 22.0, cy + 22.0, 38.0, t_s, true)
+    draw_text_left(mut v, mut stage, "rv_bn", "Vox", cx + 70.0, cy + 24.0, 22.0, ui.FACE_BOLD, INK, -0.025)
+    let _ = bloodshot.draw_pill(mut v, "rv_ok", ui.Rect.new(cx + cw - 110.0, cy + 28.0, 86.0, 28.0), bloodshot.PillSpec { fill: JADE_SOFT })
+    draw_text_center(mut v, mut stage, "rv_okt", "Offline", cx + cw - 67.0, cy + 33.0, 13.0, ui.FACE_SEMIBOLD, JADE, 0.0)
+    // Time Saved mint hero tile
+    let _ = bloodshot.draw_panel(mut v, "rv_j", ui.Rect.new(cx + 22.0, cy + 84.0, cw - 44.0, 126.0), bloodshot.PanelSpec { radius: 22.0, fill: JADE_SOFT })
+    draw_text_left(mut v, mut stage, "rv_jk", "Time saved · 3.8x faster", cx + 42.0, cy + 104.0, 14.0, ui.FACE_SEMIBOLD, JADE, 0.0)
+    let hrs = lerp(12.0, 14.0, straighten).to_i32()
+    draw_text_left(mut v, mut stage, "rv_jv", "${hrs}h 22m", cx + 42.0, cy + 132.0, 44.0, ui.FACE_BOLD, INK, -0.035)
+    // Active dictation row
+    let _ = bloodshot.draw_panel(mut v, "rv_tx", ui.Rect.new(cx + 22.0, cy + 228.0, cw - 44.0, 98.0), bloodshot.PanelSpec { radius: 20.0, fill: WHITE, border: LINE, border_w: 1.5 })
+    draw_text_left(mut v, mut stage, "rv_tt", "“Ship the release notes", cx + 40.0, cy + 248.0, 17.0, ui.FACE_SEMIBOLD, INK, -0.01)
+    draw_text_left(mut v, mut stage, "rv_tt2", "on Tuesday — zero cloud.”", cx + 40.0, cy + 276.0, 17.0, ui.FACE_SEMIBOLD, JADE, -0.01)
+    // Compact bottom action bar
+    let _ = bloodshot.draw_pill(mut v, "rv_cta", ui.Rect.new(cx + 22.0, cy + 348.0, cw - 44.0, 52.0), bloodshot.PillSpec { fill: CORAL })
+    draw_text_center(mut v, mut stage, "rv_ctat", "Dictate · Ctrl+Shift+Space", cx + cw * 0.5, cy + 362.0, 16.0, ui.FACE_BOLD, WHITE, -0.01)
+    if tilt > 0.01 {
+        stage.layer_effect(bloodshot.gpu.LayerEffect.corner_pin(src_px, corners))
+    }
+    stage.layer_end(v)
+    stage.bleed_end(v)
+}
+
+/// 16.55 - 18.00s: Explosive clean full-bleed Coral Vox Lockup End Card
+priv fn draw_finale(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, t_ns: u64) {
+    fill_bg(mut v, "fn_bg", CORAL)
+    let lt = t_ns - T_FINALE
+    let t_s = bloodshot.secs(lt)
+    let p = bloodshot.snap_window(lt, 0u64, bloodshot.ms(280))
+    let sc = lerp(0.90, 1.0, p)
+
+    stage.layer_begin(v, bloodshot.gpu.LayerTransform { sx: sc, sy: sc, anchor_x: CX, anchor_y: CY })
+    draw_vox_mark(mut v, "fn_logo", 358.0, 254.0, 118.0, WHITE, t_s, true)
+    draw_text_left(mut v, mut stage, "fn_word", "Vox", 438.0, 184.0, 116.0, ui.FACE_BOLD, WHITE, -0.045)
+    stage.layer_end(v)
+    draw_text_center(mut v, mut stage, "fn_sub", "Offline voice studio · Built in Blood + TinyASR", CX, 344.0, 19.0, ui.FACE_MEDIUM, ui.Color.srgb(255u8, 255u8, 255u8, 0.90), -0.01)
+}
+
+@derive(Copy)
+pub struct VoxWiseRig { pub ready: bool }
+
+impl bloodshot.Painter for VoxWiseRig {
+    fn draw(_r: VoxWiseRig, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t = sample.t_ns
+        let root_st = v.style(ui.Style { bg: .Some(CREAM) })
+        v.stack("root", ui.Box { style: root_st, w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            stage.set_cinema_grade(bloodshot.gpu.CinemaGrade.editorial_print().with_grain_frame(sample.frame, 0u64))
+            if t < T_HOOK_B {
+                draw_hook_a(mut v, mut stage, t)
+            } else if t < T_WHEEL {
+                draw_hook_b(mut v, mut stage, t)
+            } else if t < T_MANIFESTO {
+                draw_wheel(mut v, mut stage, t)
+            } else if t < T_CORAL_DROP {
+                draw_manifesto(mut v, mut stage, t)
+            } else if t < T_MORPH {
+                draw_coral_drop(mut v, mut stage, t)
+            } else if t < T_CHAT {
+                draw_morph(mut v, mut stage, t)
+            } else if t < T_LANG_1 {
+                draw_chat(mut v, mut stage, t)
+            } else if t < T_LANG_2 {
+                draw_lang_cut(mut v, mut stage, "lg1", SLATE_BG, "You transcribed English", "Romance + English · 30.7 MiB · offline", "en-es", t - T_LANG_1)
+            } else if t < T_LANG_3 {
+                draw_lang_cut(mut v, mut stage, "lg2", TERRA_BG, "Transcribed Hindi + Urdu", "Indo-Aryan pack · 30.4 MiB · offline", "hi-ur", t - T_LANG_2)
+            } else if t < T_STROBE {
+                draw_lang_cut(mut v, mut stage, "lg3", PINE_BG, "Transcribed Japanese", "INT4 Zipformer · 37.0 MiB · offline", "ja", t - T_LANG_3)
+            } else if t < T_REVEAL {
+                draw_strobe(mut v, mut stage, t)
+            } else if t < T_FINALE {
+                draw_reveal(mut v, mut stage, t)
+            } else {
+                draw_finale(mut v, mut stage, t)
+            }
+        }
+    }
+}
+
+priv fn build_scene(wav_path: Option<str>) -> bloodshot.Scene<VoxWiseRig> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Hook A")
+    seq.seek(T_HOOK_B); let _ = seq.beat("Hook B")
+    seq.seek(T_WHEEL); let _ = seq.beat("Friction Wheel")
+    seq.seek(T_MANIFESTO); let _ = seq.beat("Manifesto")
+    seq.seek(T_CORAL_DROP); let _ = seq.beat("Meet Vox")
+    seq.seek(T_MORPH); let _ = seq.beat("Morph Composer")
+    seq.seek(T_CHAT); let _ = seq.beat("Instant Paste")
+    seq.seek(T_LANG_1); let _ = seq.beat("EN Cut")
+    seq.seek(T_LANG_2); let _ = seq.beat("HI Cut")
+    seq.seek(T_LANG_3); let _ = seq.beat("JA Cut")
+    seq.seek(T_STROBE); let _ = seq.beat("Strobe")
+    seq.seek(T_REVEAL); let _ = seq.beat("Studio Reveal")
+    seq.seek(T_FINALE); let _ = seq.beat("Finale")
+    seq.seek(DUR_NS)
+
+    let clips: Vec<bloodshot.AudioClip> = match wav_path {
+        .Some(wav) => [bloodshot.AudioClip.single(wav)]
+        .None => []
+    }
+
+    bloodshot.Scene<VoxWiseRig> {
+        title: "Vox Launch (Wise Style)"
+        duration_ns: DUR_NS
+        tl: seq.compile_timeline()?
+        spec: bloodshot.CanvasSpec {
+            shutter_samples: bloodshot.SubSamples(8u8)
+            ..bloodshot.CanvasSpec.hd1080p60()
+        }
+        rig: VoxWiseRig { ready: true }
+        auto_glide: true
+        audio: clips
+        fonts: [
+            bloodshot.FontSpec { slot: FACE_SERIF_IT, spec: "C:/Windows/Fonts/georgiai.ttf", weight: 0u8 },
+        ]
+        cuts: [
+            T_HOOK_B, T_WHEEL, T_MANIFESTO, T_CORAL_DROP, T_MORPH,
+            T_CHAT, T_LANG_1, T_LANG_2, T_LANG_3, T_STROBE, T_REVEAL, T_FINALE,
+        ]
+        holds: [
+            bloodshot.Span { start_ns: T_FINALE + bloodshot.ms(320), end_ns: DUR_NS },
+        ]
+    }
+}
+
+pub fn vox_wise_scene() -> bloodshot.Scene<VoxWiseRig> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    build_scene(.Some("E:/Tools/stt-tinyasr/assets/launch/vox-wise-music.wav"))?
+}
+
+pub fn run(args: Vec<str>) -> u8 needs {
+    std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Clock,
+    ui.WindowHost, bloodshot.Host, bloodshot.TextHost
+} {
+    let params = try { bloodshot.FilmParams.parse(args)? } catch { u => return cli.report(u) }
+    try {
+        params.apply_cli_overrides()?
+        let .Some(opts) = params.finish()? else { return 0u8 }
+        let wav: Option<str> = if opts.uses_audio() {
+            .Some("E:/Tools/stt-tinyasr/assets/launch/vox-wise-music.wav")
+        } else {
+            .None
+        }
+        bloodshot.run_scene_cli(build_scene(wav)?, opts)
+    } catch {
+        e => { std.sys.Stdio.eprintln("Vox Wise: ${e.detail}"); 1u8 }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        run(std.os.args())
+    }
+}
