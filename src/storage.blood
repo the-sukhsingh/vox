@@ -16,6 +16,25 @@ priv struct HistoryRow {
     pub duration_secs: f64
 }
 
+@derive(sql.Row)
+priv struct UsageRow {
+    pub id: i64
+    pub timestamp: i64
+    pub source: str
+    pub duration_secs: f64
+    pub processing_secs: f64
+    pub words: i64
+    pub chars: i64
+    pub ai_polished: i64
+    pub language: str
+    pub model_id: str
+}
+
+@derive(sql.Row)
+priv struct CountRow {
+    pub cnt: i64
+}
+
 pub struct AppPaths {
     pub data_dir: str
     pub models_dir: str
@@ -84,8 +103,130 @@ pub fn init_history_db(paths: AppPaths) -> () needs { std.sys.Clock, std.sys.Fs,
                 model_id TEXT NOT NULL DEFAULT '',
                 duration_secs REAL NOT NULL DEFAULT 0.0
             );
+            CREATE TABLE IF NOT EXISTS usage_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp INTEGER NOT NULL,
+                source TEXT NOT NULL DEFAULT 'live',
+                duration_secs REAL NOT NULL DEFAULT 0.0,
+                processing_secs REAL NOT NULL DEFAULT 0.0,
+                words INTEGER NOT NULL DEFAULT 0,
+                chars INTEGER NOT NULL DEFAULT 0,
+                ai_polished INTEGER NOT NULL DEFAULT 0,
+                language TEXT NOT NULL DEFAULT '',
+                model_id TEXT NOT NULL DEFAULT ''
+            );
             """,
         )?
+        // One-time backfill for existing history databases so analytics start populated.
+        let c_rows = sql.query_as<CountRow>("SELECT COUNT(*) AS cnt FROM usage_events", [])?
+        let existing_usage = if c_rows.is_empty() { 0i64 } else { c_rows[0].cnt }
+        if existing_usage == 0i64 {
+            let h_rows = sql.query_as<HistoryRow>(
+                "SELECT id, file_name, timestamp, saved, title, raw_text, cleaned_text, prompt_name, language, model_id, duration_secs FROM transcription_history ORDER BY timestamp ASC, id ASC",
+                [],
+            )?
+            for r in move h_rows {
+                let has_ai = !r.cleaned_text.is_empty()
+                let txt = if has_ai { r.cleaned_text.clone() } else { r.raw_text.clone() }
+                let wc = vox.ui_theme.count_words(txt).to_i64()
+                let cc = txt.len().to_i64()
+                let _ = sql.exec(
+                    "INSERT INTO usage_events(timestamp, source, duration_secs, processing_secs, words, chars, ai_polished, language, model_id) VALUES(?, 'live', ?, 0.0, ?, ?, ?, ?, ?)",
+                    [
+                        sql.int(r.timestamp),
+                        sql.real(r.duration_secs),
+                        sql.int(wc),
+                        sql.int(cc),
+                        sql.int(if has_ai { 1i64 } else { 0i64 }),
+                        sql.text(r.language),
+                        sql.text(r.model_id),
+                    ],
+                ) catch { _ => 0i64 }
+            }
+        }
+    }
+}
+
+pub fn prune_history(paths: AppPaths, settings: vox.types.AppSettings) -> () needs { std.sys.Clock, std.sys.Fs, std.sys.Random } fails { sql.Error } {
+    let now_s = std.sys.Clock.wall().ns / 1_000_000_000
+    provide { sql.sqlite.Open(paths.db_path, sql.sqlite.OpenOptions {}) } {
+        prune_retention_inner(paths, settings, now_s)?
+    }
+}
+
+pub fn record_usage(
+    paths: AppPaths,
+    source: str,
+    duration_secs: f64,
+    processing_secs: f64,
+    words: u64,
+    chars: u64,
+    ai_polished: bool,
+    language: str,
+    model_id: str,
+) -> vox.types.UsageEvent needs { std.sys.Clock, std.sys.Fs, std.sys.Random } fails { sql.Error } {
+    let now_s = std.sys.Clock.wall().ns / 1_000_000_000
+    let dur = if duration_secs < 0.0 { 0.0 } else { duration_secs }
+    let proc_s = if processing_secs < 0.0 { 0.0 } else { processing_secs }
+    let inserted_id: i64 = provide { sql.sqlite.Open(paths.db_path, sql.sqlite.OpenOptions {}) } {
+        let row = sql.returning_one<UsageRow>(
+            "INSERT INTO usage_events(timestamp, source, duration_secs, processing_secs, words, chars, ai_polished, language, model_id) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id, timestamp, source, duration_secs, processing_secs, words, chars, ai_polished, language, model_id",
+            [
+                sql.int(now_s),
+                sql.text(source),
+                sql.real(dur),
+                sql.real(proc_s),
+                sql.int(words.to_i64()),
+                sql.int(chars.to_i64()),
+                sql.int(if ai_polished { 1i64 } else { 0i64 }),
+                sql.text(language),
+                sql.text(model_id),
+            ],
+        )?
+        row.id
+    }
+    vox.types.UsageEvent {
+        id: inserted_id,
+        timestamp: now_s,
+        source: source.clone(),
+        duration_secs: dur,
+        processing_secs: proc_s,
+        words,
+        chars,
+        ai_polished,
+        language: language.clone(),
+        model_id: model_id.clone(),
+    }
+}
+
+pub fn list_usage_events(paths: AppPaths) -> Vec<vox.types.UsageEvent> needs { std.sys.Clock, std.sys.Fs, std.sys.Random } fails { sql.Error } {
+    provide { sql.sqlite.Open(paths.db_path, sql.sqlite.OpenOptions {}) } {
+        let rows = sql.query_as<UsageRow>(
+            "SELECT id, timestamp, source, duration_secs, processing_secs, words, chars, ai_polished, language, model_id FROM usage_events ORDER BY timestamp DESC, id DESC",
+            [],
+        )?
+        let out: Vec<vox.types.UsageEvent> = []
+        for r in move rows {
+            out.push(vox.types.UsageEvent {
+                id: r.id,
+                timestamp: r.timestamp,
+                source: r.source,
+                duration_secs: r.duration_secs,
+                processing_secs: r.processing_secs,
+                words: if r.words < 0i64 { 0u64 } else { r.words.to_u64() },
+                chars: if r.chars < 0i64 { 0u64 } else { r.chars.to_u64() },
+                ai_polished: r.ai_polished != 0i64,
+                language: r.language,
+                model_id: r.model_id,
+            })
+        }
+        out
+    }
+}
+
+pub fn clear_usage_events(paths: AppPaths) -> () needs { std.sys.Clock, std.sys.Fs, std.sys.Random } fails { sql.Error } {
+    provide { sql.sqlite.Open(paths.db_path, sql.sqlite.OpenOptions {}) } {
+        let _ = sql.exec("DELETE FROM usage_events", [])?
     }
 }
 
